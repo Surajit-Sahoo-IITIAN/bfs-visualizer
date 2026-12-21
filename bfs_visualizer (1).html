@@ -1,0 +1,2141 @@
+<!DOCTYPE html>
+<html lang="en" class="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>BFS Visualizer — Interactive Breadth-First Search</title>
+
+  <!-- Google Fonts: Inter for UI/Headings & JetBrains Mono for Code/Data -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link
+    href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600;700&display=swap"
+    rel="stylesheet"
+  />
+
+  <!-- Tailwind CSS via CDN -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Inter', 'system-ui', 'sans-serif'],
+            mono: ['JetBrains Mono', 'monospace'],
+          },
+          colors: {
+            slatebg: '#0F172A',
+            surface: '#1E293B',
+            borderline: '#334155',
+            unvisited: '#475569',
+            activecyan: '#06B6D4',
+            queueamber: '#F59E0B',
+            visitedemerald: '#10B981',
+          },
+        },
+      },
+    };
+  </script>
+
+  <style>
+    :root {
+      color-scheme: dark;
+    }
+
+    body {
+      background-color: #0F172A;
+      color: #F8FAFC;
+      font-family: 'Inter', system-ui, sans-serif;
+      overflow-x: hidden;
+    }
+
+    .node-circle {
+      transition: fill 240ms ease, stroke 240ms ease, filter 240ms ease, transform 180ms ease;
+      cursor: grab;
+      transform-box: fill-box;
+      transform-origin: center;
+    }
+    .node-circle:active {
+      cursor: grabbing;
+    }
+    .node-group:hover .node-circle {
+      transform: scale(1.06);
+    }
+
+    .edge-line {
+      transition: stroke 240ms ease, stroke-width 240ms ease, opacity 240ms ease, filter 240ms ease;
+    }
+
+    .glow-cyan {
+      filter: drop-shadow(0 0 10px rgba(6, 182, 212, 0.85));
+    }
+    .glow-amber {
+      filter: drop-shadow(0 0 8px rgba(245, 158, 11, 0.7));
+    }
+    .glow-emerald {
+      filter: drop-shadow(0 0 8px rgba(16, 185, 129, 0.55));
+    }
+    .glow-red {
+      filter: drop-shadow(0 0 12px rgba(239, 68, 68, 0.9));
+    }
+
+    @keyframes pulseRing {
+      0% { transform: scale(1); opacity: 0.9; }
+      70% { transform: scale(1.22); opacity: 0; }
+      100% { transform: scale(1.22); opacity: 0; }
+    }
+    .predict-target-ring {
+      animation: pulseRing 1.4s infinite ease-out;
+      transform-box: fill-box;
+      transform-origin: center;
+    }
+
+    @keyframes popIn {
+      0% { opacity: 0; transform: translateY(6px) scale(0.92); }
+      100% { opacity: 1; transform: translateY(0) scale(1); }
+    }
+    .pill-enter {
+      animation: popIn 220ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
+    }
+
+    ::-webkit-scrollbar {
+      width: 7px;
+      height: 7px;
+    }
+    ::-webkit-scrollbar-track {
+      background: #0F172A;
+    }
+    ::-webkit-scrollbar-thumb {
+      background: #334155;
+      border-radius: 9999px;
+    }
+    ::-webkit-scrollbar-thumb:hover {
+      background: #475569;
+    }
+
+    .canvas-grid {
+      background-image: radial-gradient(#334155 1px, transparent 1px);
+      background-size: 24px 24px;
+    }
+
+    .cursor-crosshair,
+    .cursor-crosshair .node-circle {
+      cursor: crosshair !important;
+    }
+
+    input[type='range'] {
+      accent-color: #06B6D4;
+    }
+  </style>
+</head>
+<body class="min-h-screen flex flex-col selection:bg-cyan-500/30 selection:text-cyan-200">
+
+  <!-- ==================== HEADER ==================== -->
+  <header class="w-full border-b border-borderline bg-surface/85 backdrop-blur-md sticky top-0 z-30">
+    <div class="max-w-[1600px] mx-auto px-4 sm:px-6 py-3 flex flex-col lg:flex-row lg:items-center lg:justify-between gap-3">
+      <!-- Branding -->
+      <div class="flex items-center gap-3">
+        <div class="w-10 h-10 rounded-xl bg-cyan-500/15 border border-cyan-400/40 flex items-center justify-center shrink-0">
+          <svg class="w-5 h-5 text-activecyan" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <circle cx="12" cy="5" r="2.5"></circle>
+            <circle cx="5" cy="18" r="2.5"></circle>
+            <circle cx="19" cy="18" r="2.5"></circle>
+            <path d="M10.5 7L6.5 15.8"></path>
+            <path d="M13.5 7l4 8.8"></path>
+            <path d="M7.5 18h9"></path>
+          </svg>
+        </div>
+        <div>
+          <h1 class="text-lg sm:text-xl font-bold tracking-tight text-white flex items-center gap-2">
+            BFS Visualizer
+            <span class="hidden sm:inline-block text-[10px] font-mono font-semibold uppercase tracking-wider px-2 py-0.5 rounded-full bg-cyan-500/15 text-cyan-300 border border-cyan-500/30">
+              Formal Graph Lab
+            </span>
+          </h1>
+          <p class="text-xs text-slate-400">Interactive Breadth-First Search explorer with proofs, dry runs, quiz &amp; live state</p>
+        </div>
+      </div>
+
+      <!-- Preset Selector & Predict Mode Toggle (Visualizer Tab) -->
+      <div id="headerVisualizerControls" class="hidden flex-wrap items-center gap-2">
+        <div class="flex items-center bg-slatebg/90 p-1 rounded-xl border border-borderline gap-1 overflow-x-auto max-w-full">
+          <button type="button" data-preset="sample" class="preset-btn px-3 py-1.5 rounded-lg text-xs font-medium transition-colors bg-cyan-500/20 text-cyan-300 border border-cyan-500/40">
+            Sample Graph
+          </button>
+          <button type="button" data-preset="tree" class="preset-btn px-3 py-1.5 rounded-lg text-xs font-medium transition-colors text-slate-300 hover:bg-surface border border-transparent">
+            Binary Tree
+          </button>
+          <button type="button" data-preset="mesh" class="preset-btn px-3 py-1.5 rounded-lg text-xs font-medium transition-colors text-slate-300 hover:bg-surface border border-transparent">
+            Cyclic Mesh
+          </button>
+          <button type="button" data-preset="clear" class="preset-btn px-3 py-1.5 rounded-lg text-xs font-medium transition-colors text-rose-300 hover:bg-rose-500/15 border border-transparent">
+            Clear
+          </button>
+        </div>
+
+        <label for="predictToggle" class="flex items-center gap-2.5 px-3 py-1.5 rounded-xl bg-slatebg/90 border border-borderline cursor-pointer select-none hover:border-amber-500/50 transition-colors">
+          <div class="relative">
+            <input type="checkbox" id="predictToggle" class="sr-only peer" />
+            <div class="w-9 h-5 bg-slate-700 rounded-full peer peer-checked:bg-amber-500 transition-colors"></div>
+            <div class="absolute top-0.5 left-0.5 w-4 h-4 bg-white rounded-full shadow transition-transform peer-checked:translate-x-4"></div>
+          </div>
+          <span class="text-xs font-medium text-slate-200 flex items-center gap-1.5">
+            Predict Mode
+            <span class="text-[10px] font-mono px-1.5 py-0.5 rounded bg-amber-500/15 text-amber-300 border border-amber-500/30">Interactive</span>
+          </span>
+        </label>
+      </div>
+    </div>
+
+    <!-- Five-Tab Navigation Bar -->
+    <nav aria-label="Primary Navigation" class="max-w-[1600px] mx-auto px-4 sm:px-6 border-t border-borderline/60 flex items-center gap-1 sm:gap-2 overflow-x-auto">
+      <button type="button" id="tabTheoryBtn" data-tab="theory" class="tab-btn px-4 py-2.5 text-xs sm:text-sm font-semibold text-cyan-300 border-b-2 border-activecyan transition-colors whitespace-nowrap cursor-pointer">
+        Theory &amp; Guide
+      </button>
+      <button type="button" id="tabApplicationsBtn" data-tab="applications" class="tab-btn px-4 py-2.5 text-xs sm:text-sm font-semibold text-slate-400 hover:text-slate-200 border-b-2 border-transparent transition-colors whitespace-nowrap cursor-pointer">
+        Applications &amp; Exercises
+      </button>
+      <button type="button" id="tabVisualizerBtn" data-tab="visualizer" class="tab-btn px-4 py-2.5 text-xs sm:text-sm font-semibold text-slate-400 hover:text-slate-200 border-b-2 border-transparent transition-colors whitespace-nowrap cursor-pointer">
+        Interactive Visualizer
+      </button>
+      <button type="button" id="tabCodeBtn" data-tab="code" class="tab-btn px-4 py-2.5 text-xs sm:text-sm font-semibold text-slate-400 hover:text-slate-200 border-b-2 border-transparent transition-colors whitespace-nowrap cursor-pointer">
+        Code
+      </button>
+      <button type="button" id="tabQuizBtn" data-tab="quiz" class="tab-btn px-4 py-2.5 text-xs sm:text-sm font-semibold text-slate-400 hover:text-slate-200 border-b-2 border-transparent transition-colors whitespace-nowrap cursor-pointer">
+        Check Your Understanding
+      </button>
+    </nav>
+  </header>
+
+  <!-- ==================== TAB 1: THEORY & GUIDE (DEFAULT) ==================== -->
+  <div id="theoryPanel" class="flex-1 w-full max-w-[1220px] mx-auto px-4 sm:px-6 py-8 sm:py-10 flex flex-col gap-9">
+
+    <!-- Hero -->
+    <section class="bg-surface border border-borderline rounded-2xl p-6 sm:p-8 shadow-xl shadow-black/25 flex flex-col md:flex-row md:items-center md:justify-between gap-6">
+      <div class="space-y-3 max-w-3xl">
+        <span class="inline-block text-[11px] font-mono font-semibold uppercase tracking-wider px-2.5 py-1 rounded-full bg-cyan-500/15 text-cyan-300 border border-cyan-500/30">
+          Graph Theory · Formal Foundations &amp; Proofs
+        </span>
+        <h2 class="text-2xl sm:text-4xl font-bold tracking-tight text-white">
+          Breadth-First Search (BFS)
+        </h2>
+        <p class="text-sm sm:text-base text-slate-300 leading-relaxed">
+          Let <span class="font-mono text-cyan-300">G = (V, E)</span> be a directed or undirected graph and let <span class="font-mono text-cyan-300">s ∈ V</span> be a distinguished source vertex. Breadth-First Search systematically explores the edges of <span class="font-mono text-cyan-300">G</span> to discover every vertex reachable from <span class="font-mono text-cyan-300">s</span>, computes the exact unweighted shortest-path distance <span class="font-mono text-amber-300">d[v] = δ(s, v)</span>, and constructs the predecessor subgraph <span class="font-mono text-emerald-300">G<sub>π</sub> = (V<sub>π</sub>, E<sub>π</sub>)</span> forming a breadth-first tree rooted at <span class="font-mono text-cyan-300">s</span>.
+        </p>
+      </div>
+      <div class="shrink-0">
+        <button type="button" data-launch-visualizer class="w-full md:w-auto px-6 py-3.5 rounded-xl text-sm font-bold bg-activecyan hover:bg-cyan-400 text-slate-950 shadow-lg shadow-cyan-500/25 transition-all flex items-center justify-center gap-2 cursor-pointer">
+          Launch Interactive Visualizer
+          <span aria-hidden="true">→</span>
+        </button>
+      </div>
+    </section>
+
+    <!-- Formal State Definitions & Invariants -->
+    <section class="space-y-4">
+      <div class="flex items-center gap-2">
+        <span class="w-2.5 h-2.5 rounded-full bg-cyan-400"></span>
+        <h3 class="text-lg sm:text-xl font-bold text-white">Formal State Model, Color Invariants &amp; Predecessor Subgraph G<sub>π</sub></h3>
+      </div>
+
+      <div class="bg-surface border border-borderline rounded-2xl p-5 sm:p-6 space-y-4 text-xs sm:text-sm text-slate-300 leading-relaxed">
+        <p>
+          For every vertex <span class="font-mono text-cyan-300">v ∈ V</span>, BFS maintains three attributes: a color <span class="font-mono">color[v] ∈ {WHITE, GRAY, BLACK}</span>, a shortest-path distance estimate <span class="font-mono">d[v] ∈ ℕ ∪ {∞}</span>, and a predecessor pointer <span class="font-mono">π[v] ∈ V ∪ {NIL}</span>. The shortest-path distance <span class="font-mono">δ(s, v)</span> is the minimum number of edges on any directed (or undirected) path from <span class="font-mono">s</span> to <span class="font-mono">v</span>, or <span class="font-mono">∞</span> if no such path exists.
+        </p>
+        <p>
+          The <strong>predecessor subgraph</strong> is <span class="font-mono text-emerald-300">G<sub>π</sub> = (V<sub>π</sub>, E<sub>π</sub>)</span>, where <span class="font-mono">V<sub>π</sub> = {v ∈ V : π[v] ≠ NIL} ∪ {s}</span> and <span class="font-mono">E<sub>π</sub> = {(π[v], v) : v ∈ V<sub>π</sub> \ {s}}</span>. A predecessor subgraph <span class="font-mono">G<sub>π</sub></span> is a <em>breadth-first tree</em> if <span class="font-mono">V<sub>π</sub></span> is precisely the set of vertices reachable from <span class="font-mono">s</span> and, for all <span class="font-mono">v ∈ V<sub>π</sub></span>, the unique simple path from <span class="font-mono">s</span> to <span class="font-mono">v</span> in <span class="font-mono">G<sub>π</sub></span> is a shortest path from <span class="font-mono">s</span> to <span class="font-mono">v</span> in <span class="font-mono">G</span>.
+        </p>
+
+        <div class="grid grid-cols-1 md:grid-cols-3 gap-4 pt-2">
+          <div class="bg-slatebg/85 border border-borderline rounded-xl p-4 space-y-2">
+            <div class="flex items-center justify-between">
+              <span class="font-mono font-bold text-slate-200">WHITE (Undiscovered)</span>
+              <span class="w-3 h-3 rounded-full bg-slate-500"></span>
+            </div>
+            <p class="text-xs text-slate-300">
+              Initial state of all <span class="font-mono">v ∈ V \ {s}</span> with <span class="font-mono">d[v] = ∞</span>, <span class="font-mono">π[v] = NIL</span>. <strong>Invariant:</strong> No BLACK vertex may have an adjacent WHITE vertex; whenever <span class="font-mono">u</span> is BLACK and <span class="font-mono">(u, v) ∈ E</span>, <span class="font-mono">v</span> is GRAY or BLACK.
+            </p>
+          </div>
+          <div class="bg-slatebg/85 border border-amber-500/40 rounded-xl p-4 space-y-2">
+            <div class="flex items-center justify-between">
+              <span class="font-mono font-bold text-amber-300">GRAY (Discovered / Frontier)</span>
+              <span class="w-3 h-3 rounded-full bg-amber-400"></span>
+            </div>
+            <p class="text-xs text-slate-300">
+              Vertices currently residing in the FIFO queue <span class="font-mono">Q</span>. <strong>Invariant:</strong> Every GRAY vertex has a finite <span class="font-mono">d[v]</span> and may still have WHITE neighbors waiting to be discovered.
+            </p>
+          </div>
+          <div class="bg-slatebg/85 border border-emerald-500/40 rounded-xl p-4 space-y-2">
+            <div class="flex items-center justify-between">
+              <span class="font-mono font-bold text-emerald-300">BLACK (Finished)</span>
+              <span class="w-3 h-3 rounded-full bg-emerald-400"></span>
+            </div>
+            <p class="text-xs text-slate-300">
+              Vertices dequeued from <span class="font-mono">Q</span> whose entire adjacency list <span class="font-mono">Adj[u]</span> has been scanned. <strong>Invariant:</strong> Every neighbor <span class="font-mono">v ∈ Adj[u]</span> satisfies <span class="font-mono">d[v] ≤ d[u] + 1</span>.
+            </p>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Explicit Sequential Proofs -->
+    <section class="space-y-4">
+      <div class="flex items-center gap-2">
+        <span class="w-2.5 h-2.5 rounded-full bg-activecyan"></span>
+        <h3 class="text-lg sm:text-xl font-bold text-white">Explicit Step-by-Step Mathematical Proofs</h3>
+      </div>
+
+      <div class="flex flex-col gap-4">
+        <!-- Lemma 1 -->
+        <article class="bg-surface border border-borderline rounded-2xl p-5 sm:p-6 space-y-2.5">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <span class="text-xs font-mono uppercase tracking-wider text-cyan-300 font-bold">Lemma 1 · Triangle Inequality for Shortest Paths</span>
+            <span class="font-mono text-xs text-slate-200 bg-slatebg px-2.5 py-1 rounded-lg border border-borderline">∀(u, v) ∈ E, δ(s, v) ≤ δ(s, u) + 1</span>
+          </div>
+          <div class="bg-slatebg/90 border border-cyan-500/30 rounded-xl px-4 py-2.5 text-xs sm:text-sm text-cyan-100">
+            <strong>Statement of Lemma 1:</strong> For any graph <span class="font-mono">G = (V, E)</span> (unweighted or unit-weight <span class="font-mono">w(e) = 1</span>), source <span class="font-mono">s ∈ V</span>, and edge <span class="font-mono">(u, v) ∈ E</span>, the shortest-path distance satisfies <span class="font-mono">δ(s, v) ≤ δ(s, u) + 1</span>.
+          </div>
+          <div class="text-xs sm:text-sm text-slate-300 space-y-2 leading-relaxed">
+            <p><strong>Quantifier Domain &amp; Edge Cases:</strong> Let <span class="font-mono">G = (V, E)</span> be any graph (directed or undirected, possibly disconnected, with self-loops <span class="font-mono">(u, u)</span> or empty edge set <span class="font-mono">E = ∅</span>). If <span class="font-mono">u</span> is unreachable from <span class="font-mono">s</span>, then <span class="font-mono">δ(s, u) = ∞</span>, so <span class="font-mono">δ(s, u) + 1 = ∞</span> and <span class="font-mono">δ(s, v) ≤ ∞</span> holds trivially.</p>
+            <p><strong>Base / Constructive Step:</strong> Assume <span class="font-mono">δ(s, u) &lt; ∞</span>. There exists a shortest walk <span class="font-mono">P</span> from <span class="font-mono">s</span> to <span class="font-mono">u</span> of exactly <span class="font-mono">δ(s, u)</span> edges. Appending the single edge <span class="font-mono">(u, v) ∈ E</span> produces a valid walk <span class="font-mono">P · (u, v)</span> from <span class="font-mono">s</span> to <span class="font-mono">v</span> of length <span class="font-mono">δ(s, u) + 1</span>.</p>
+            <p><strong>Conclusion:</strong> Because <span class="font-mono">δ(s, v)</span> is the minimum edge count over all walks from <span class="font-mono">s</span> to <span class="font-mono">v</span>, we have <span class="font-mono">δ(s, v) ≤ δ(s, u) + 1</span>. For a self-loop <span class="font-mono">(s, s)</span>, <span class="font-mono">0 = δ(s, s) ≤ 0 + 1</span> still holds. ∎</p>
+          </div>
+        </article>
+
+        <!-- Lemma 2 -->
+        <article class="bg-surface border border-borderline rounded-2xl p-5 sm:p-6 space-y-2.5">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <span class="text-xs font-mono uppercase tracking-wider text-emerald-300 font-bold">Lemma 2 · Distance Upper-Bound Invariant</span>
+            <span class="font-mono text-xs text-slate-200 bg-slatebg px-2.5 py-1 rounded-lg border border-borderline">∀v ∈ V, d[v] ≥ δ(s, v)</span>
+          </div>
+          <div class="bg-slatebg/90 border border-emerald-500/30 rounded-xl px-4 py-2.5 text-xs sm:text-sm text-emerald-100">
+            <strong>Statement of Lemma 2:</strong> Throughout BFS execution from source <span class="font-mono">s</span>, the distance estimate <span class="font-mono">d[v]</span> is always an upper bound on the true shortest-path distance: <span class="font-mono">d[v] ≥ δ(s, v)</span> for every <span class="font-mono">v ∈ V</span>.
+          </div>
+          <div class="text-xs sm:text-sm text-slate-300 space-y-2 leading-relaxed">
+            <p><strong>Base Case (Initialization):</strong> Before the <span class="font-mono">while</span> loop, <span class="font-mono">d[s] = 0 = δ(s, s)</span>, and for every <span class="font-mono">v ∈ V \ {s}</span>, <span class="font-mono">d[v] = ∞ ≥ δ(s, v)</span>. If <span class="font-mono">V = ∅</span>, the claim is vacuously true.</p>
+            <p><strong>Inductive Hypothesis:</strong> Assume <span class="font-mono">d[x] ≥ δ(s, x)</span> holds for all <span class="font-mono">x ∈ V</span> immediately before discovering a WHITE neighbor <span class="font-mono">v</span> of a GRAY vertex <span class="font-mono">u</span>.</p>
+            <p><strong>Inductive Step:</strong> BFS assigns <span class="font-mono">d[v] ← d[u] + 1</span>. Combining the hypothesis on <span class="font-mono">u</span> with Lemma 1 on <span class="font-mono">(u, v)</span> yields:
+              <span class="font-mono text-emerald-300">d[v] = d[u] + 1 ≥ δ(s, u) + 1 ≥ δ(s, v)</span>.
+              Because <span class="font-mono">d[v]</span> is never overwritten afterward (and unreachable vertices stay <span class="font-mono">∞ ≥ δ(s, v)</span>), the bound holds until termination. ∎</p>
+          </div>
+        </article>
+
+        <!-- Lemma 3 -->
+        <article class="bg-surface border border-borderline rounded-2xl p-5 sm:p-6 space-y-2.5">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <span class="text-xs font-mono uppercase tracking-wider text-amber-300 font-bold">Lemma 3 · FIFO Queue Monotonicity Invariant</span>
+            <span class="font-mono text-xs text-slate-200 bg-slatebg px-2.5 py-1 rounded-lg border border-borderline">Q = ⟨v₁, …, vᵣ⟩ ⇒ d[vᵣ] ≤ d[v₁] + 1 &amp; d[vᵢ] ≤ d[vᵢ₊₁]</span>
+          </div>
+          <div class="bg-slatebg/90 border border-amber-500/30 rounded-xl px-4 py-2.5 text-xs sm:text-sm text-amber-100">
+            <strong>Statement of Lemma 3:</strong> At the start of every iteration of the <span class="font-mono">while</span> loop, if <span class="font-mono">Q = ⟨v₁, v₂, …, vᵣ⟩</span>, then <span class="font-mono">d[vᵣ] ≤ d[v₁] + 1</span> and <span class="font-mono">d[v₁] ≤ d[v₂] ≤ … ≤ d[vᵣ]</span>.
+          </div>
+          <div class="text-xs sm:text-sm text-slate-300 space-y-2 leading-relaxed">
+            <p><strong>Base Case:</strong> After initialization, <span class="font-mono">Q = ⟨s⟩</span> (<span class="font-mono">r = 1</span>). Both inequalities are vacuously satisfied since <span class="font-mono">d[s] ≤ d[s] + 1</span>.</p>
+            <p><strong>Inductive Step — Dequeue:</strong> Removing the head <span class="font-mono">v₁</span> leaves <span class="font-mono">Q' = ⟨v₂, …, vᵣ⟩</span>. By the hypothesis, <span class="font-mono">d[v₂] ≥ d[v₁]</span>, so <span class="font-mono">d[vᵣ] ≤ d[v₁] + 1 ≤ d[v₂] + 1</span>, and internal non-decreasing order is preserved.</p>
+            <p><strong>Inductive Step — Enqueue:</strong> When scanning <span class="font-mono">u = v₁</span>, any newly discovered WHITE neighbor <span class="font-mono">v</span> receives <span class="font-mono">d[v] = d[u] + 1</span> and is appended at the tail. Since <span class="font-mono">d[vᵣ] ≤ d[u] + 1 = d[v]</span>, non-decreasing order holds, and <span class="font-mono">d[v] = d[u] + 1 ≤ d[v₂] + 1</span> preserves the unit-gap bound. ∎</p>
+          </div>
+        </article>
+
+        <!-- Corollary 1 -->
+        <article class="bg-surface border border-borderline rounded-2xl p-5 sm:p-6 space-y-2.5">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <span class="text-xs font-mono uppercase tracking-wider text-purple-300 font-bold">Corollary 1 · Discovery &amp; Dequeue Distance Monotonicity</span>
+            <span class="font-mono text-xs text-slate-200 bg-slatebg px-2.5 py-1 rounded-lg border border-borderline">t_enqueue(vᵢ) &lt; t_enqueue(vⱼ) ⇒ d[vᵢ] ≤ d[vⱼ]</span>
+          </div>
+          <div class="bg-slatebg/90 border border-purple-500/30 rounded-xl px-4 py-2.5 text-xs sm:text-sm text-purple-100">
+            <strong>Statement of Corollary 1:</strong> Vertices are enqueued (and consequently dequeued) in non-decreasing order of their BFS distances <span class="font-mono">d[·]</span>.
+          </div>
+          <div class="text-xs sm:text-sm text-slate-300 space-y-2 leading-relaxed">
+            <p><strong>Proof by Contradiction:</strong> Suppose <span class="font-mono">vᵢ</span> is enqueued strictly before <span class="font-mono">vⱼ</span>, yet <span class="font-mono">d[vᵢ] &gt; d[vⱼ]</span>. At the moment <span class="font-mono">vⱼ</span> is enqueued, <span class="font-mono">vᵢ</span> is already in <span class="font-mono">Q</span> (since each vertex enters <span class="font-mono">Q</span> at most once). By Lemma 3, every element ahead of the tail in <span class="font-mono">Q</span> has distance at most the tail’s distance, so <span class="font-mono">d[vᵢ] ≤ d[vⱼ]</span>, a contradiction. Because FIFO dequeue order matches enqueue order, <span class="font-mono">t_dequeue(vᵢ) &lt; t_dequeue(vⱼ) ⇒ d[vᵢ] ≤ d[vⱼ]</span> also holds. ∎</p>
+          </div>
+        </article>
+
+        <!-- Theorem 1 -->
+        <article class="bg-surface border border-emerald-500/40 rounded-2xl p-5 sm:p-6 space-y-2.5">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <span class="text-xs font-mono uppercase tracking-wider text-emerald-300 font-bold">Theorem 1 · Correctness &amp; Breadth-First Tree</span>
+            <span class="font-mono text-xs text-emerald-200 bg-emerald-500/15 px-2.5 py-1 rounded-lg border border-emerald-500/35">d[v] = δ(s, v) &amp; G<sub>π</sub> is a BFS Tree</span>
+          </div>
+          <div class="bg-slatebg/90 border border-emerald-500/35 rounded-xl px-4 py-2.5 text-xs sm:text-sm text-emerald-100">
+            <strong>Statement of Theorem 1:</strong> For any unweighted graph (or graph where every edge has weight <span class="font-mono">1</span>) and source <span class="font-mono">s ∈ V</span>, BFS terminates with <span class="font-mono">d[v] = δ(s, v)</span> for every reachable vertex <span class="font-mono">v</span>, and the predecessor subgraph <span class="font-mono">G<sub>π</sub></span> forms a breadth-first shortest-path tree rooted at <span class="font-mono">s</span>.
+          </div>
+          <div class="text-xs sm:text-sm text-slate-300 space-y-2 leading-relaxed">
+            <p><strong>Base Case (Initialization):</strong> Before the <span class="font-mono">while</span> loop, <span class="font-mono">d[s] = 0 = δ(s, s)</span>, and for every <span class="font-mono">v ∈ V \ {s}</span>, <span class="font-mono">d[v] = ∞ ≥ δ(s, v)</span>. If <span class="font-mono">V = ∅</span>, the claim is vacuously true.</p>
+            <p><strong>Inductive Hypothesis:</strong> Assume <span class="font-mono">d[x] ≥ δ(s, x)</span> holds for all <span class="font-mono">x ∈ V</span> immediately before discovering a WHITE neighbor <span class="font-mono">v</span> of a GRAY vertex <span class="font-mono">u</span>.</p>
+            <p><strong>Inductive Step:</strong> BFS assigns <span class="font-mono">d[v] ← d[u] + 1</span>. Combining the hypothesis on <span class="font-mono">u</span> with Lemma 1 on <span class="font-mono">(u, v)</span> yields:
+              <span class="font-mono text-emerald-300">d[v] = d[u] + 1 ≥ δ(s, u) + 1 ≥ δ(s, v)</span>.
+              Because <span class="font-mono">d[v]</span> is never overwritten afterward (and unreachable vertices stay <span class="font-mono">∞ ≥ δ(s, v)</span>), the bound holds until termination. ∎</p>
+          </div>
+        </article>
+
+        <!-- Lemma 3 -->
+        <article class="bg-surface border border-borderline rounded-2xl p-5 sm:p-6 space-y-2.5">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <span class="text-xs font-mono uppercase tracking-wider text-amber-300 font-bold">Lemma 3 · FIFO Queue Monotonicity Invariant</span>
+            <span class="font-mono text-xs text-slate-200 bg-slatebg px-2.5 py-1 rounded-lg border border-borderline">Q = ⟨v₁, …, vᵣ⟩ ⇒ d[vᵣ] ≤ d[v₁] + 1 &amp; d[vᵢ] ≤ d[vᵢ₊₁]</span>
+          </div>
+          <div class="text-xs sm:text-sm text-slate-300 space-y-2 leading-relaxed">
+            <p><strong>Base Case:</strong> After initialization, <span class="font-mono">Q = ⟨s⟩</span> (<span class="font-mono">r = 1</span>). Both inequalities are vacuously satisfied since <span class="font-mono">d[s] ≤ d[s] + 1</span>.</p>
+            <p><strong>Inductive Step — Dequeue:</strong> Removing the head <span class="font-mono">v₁</span> leaves <span class="font-mono">Q' = ⟨v₂, …, vᵣ⟩</span>. By the hypothesis, <span class="font-mono">d[v₂] ≥ d[v₁]</span>, so <span class="font-mono">d[vᵣ] ≤ d[v₁] + 1 ≤ d[v₂] + 1</span>, and internal non-decreasing order is preserved.</p>
+            <p><strong>Inductive Step — Enqueue:</strong> When scanning <span class="font-mono">u = v₁</span>, any newly discovered WHITE neighbor <span class="font-mono">v</span> receives <span class="font-mono">d[v] = d[u] + 1</span> and is appended at the tail. Since <span class="font-mono">d[vᵣ] ≤ d[u] + 1 = d[v]</span>, non-decreasing order holds, and <span class="font-mono">d[v] = d[u] + 1 ≤ d[v₂] + 1</span> preserves the unit-gap bound. ∎</p>
+          </div>
+        </article>
+
+        <!-- Corollary 1 -->
+        <article class="bg-surface border border-borderline rounded-2xl p-5 sm:p-6 space-y-2.5">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <span class="text-xs font-mono uppercase tracking-wider text-purple-300 font-bold">Corollary 1 · Discovery &amp; Dequeue Distance Monotonicity</span>
+            <span class="font-mono text-xs text-slate-200 bg-slatebg px-2.5 py-1 rounded-lg border border-borderline">t_enqueue(vᵢ) &lt; t_enqueue(vⱼ) ⇒ d[vᵢ] ≤ d[vⱼ]</span>
+          </div>
+          <div class="text-xs sm:text-sm text-slate-300 space-y-2 leading-relaxed">
+            <p><strong>Proof by Contradiction:</strong> Suppose <span class="font-mono">vᵢ</span> is enqueued strictly before <span class="font-mono">vⱼ</span>, yet <span class="font-mono">d[vᵢ] &gt; d[vⱼ]</span>. At the moment <span class="font-mono">vⱼ</span> is enqueued, <span class="font-mono">vᵢ</span> is already in <span class="font-mono">Q</span> (since each vertex enters <span class="font-mono">Q</span> at most once). By Lemma 3, every element ahead of the tail in <span class="font-mono">Q</span> has distance at most the tail’s distance, so <span class="font-mono">d[vᵢ] ≤ d[vⱼ]</span>, a contradiction. Because FIFO dequeue order matches enqueue order, <span class="font-mono">t_dequeue(vᵢ) &lt; t_dequeue(vⱼ) ⇒ d[vᵢ] ≤ d[vⱼ]</span> also holds. ∎</p>
+          </div>
+        </article>
+
+        <!-- Theorem 1 -->
+        <article class="bg-surface border border-emerald-500/40 rounded-2xl p-5 sm:p-6 space-y-2.5">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <span class="text-xs font-mono uppercase tracking-wider text-emerald-300 font-bold">Theorem 1 · Correctness &amp; Breadth-First Tree</span>
+            <span class="font-mono text-xs text-emerald-200 bg-emerald-500/15 px-2.5 py-1 rounded-lg border border-emerald-500/35">d[v] = δ(s, v) &amp; G<sub>π</sub> is a BFS Tree</span>
+          </div>
+          <div class="text-xs sm:text-sm text-slate-300 space-y-2 leading-relaxed">
+            <p><strong>Part A — Exact Distances (Proof by Contradiction):</strong> Assume some reachable vertex has <span class="font-mono">d[v] &gt; δ(s, v)</span> (by Lemma 2, <span class="font-mono">d[v] &lt; δ(s, v)</span> is impossible). Choose a reachable vertex <span class="font-mono">v</span> minimizing <span class="font-mono">δ(s, v)</span> among all violations. Since <span class="font-mono">d[s] = 0 = δ(s, s)</span>, <span class="font-mono">v ≠ s</span>. Let <span class="font-mono">P = ⟨s, …, u, v⟩</span> be a shortest path to <span class="font-mono">v</span>, so <span class="font-mono">δ(s, u) = δ(s, v) − 1</span>. By minimality of <span class="font-mono">v</span>, <span class="font-mono">d[u] = δ(s, u)</span>.</p>
+            <p>When <span class="font-mono">u</span> is dequeued, consider the color of <span class="font-mono">v</span>: (i) if WHITE, BFS sets <span class="font-mono">d[v] = d[u] + 1 = δ(s, v)</span>, contradiction; (ii) if BLACK, <span class="font-mono">v</span> was already GRAY/enqueued earlier; (iii) if GRAY, <span class="font-mono">v</span> was discovered from some earlier vertex <span class="font-mono">w</span> dequeued before <span class="font-mono">u</span>. By Corollary 1, <span class="font-mono">d[w] ≤ d[u]</span>, so <span class="font-mono">d[v] = d[w] + 1 ≤ d[u] + 1 = δ(s, v)</span>, contradiction.</p>
+            <p><strong>Part B — Breadth-First Tree &amp; Disconnected Components:</strong> Every reachable <span class="font-mono">v ≠ s</span> gets exactly one parent <span class="font-mono">π[v] = u</span> with <span class="font-mono">d[v] = δ(s, v)</span>, so <span class="font-mono">G<sub>π</sub></span> is an acyclic shortest-path tree on the reachable component. Vertices in other connected components remain WHITE with <span class="font-mono">d = ∞</span> and <span class="font-mono">π = NIL</span>. ∎</p>
+          </div>
+        </article>
+      </div>
+    </section>
+
+    <!-- Edge-Weight Validity Note -->
+    <section class="bg-cyan-500/10 border border-cyan-400/35 rounded-2xl p-4 sm:p-5 text-xs sm:text-sm text-cyan-100">
+      <strong>Edge-Weight Scope:</strong> Shortest-path distances and tree paths computed by BFS are exact for an <strong>unweighted graph</strong>, or equivalently a graph where <strong>each edge has weight 1</strong>. For general positive non-uniform weights, use Dijkstra’s algorithm.
+    </section>
+
+    <!-- Complexity Analysis -->
+    <section class="space-y-4">
+      <div class="flex items-center gap-2">
+        <span class="w-2.5 h-2.5 rounded-full bg-amber-400"></span>
+        <h3 class="text-lg sm:text-xl font-bold text-white">Asymptotic Time &amp; Auxiliary Space Complexity</h3>
+      </div>
+
+      <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+        <div class="bg-surface border border-cyan-500/40 rounded-2xl p-5 space-y-3">
+          <div class="flex items-center justify-between">
+            <h4 class="text-base font-bold text-white">Adjacency List Representation</h4>
+            <span class="font-mono text-xs px-2 py-0.5 rounded bg-cyan-500/15 text-cyan-300 border border-cyan-500/30">Sparse / General</span>
+          </div>
+          <div class="bg-slatebg/85 border border-borderline rounded-xl p-3 space-y-1">
+            <div class="text-xs font-mono font-bold text-cyan-300">Time Complexity: O(V + E)</div>
+            <p class="text-xs text-slate-300 leading-relaxed">
+              Each vertex is enqueued and dequeued once (<span class="font-mono">Θ(V)</span>), and scanning all adjacency lists sums to <span class="font-mono">2|E|</span> (undirected) or <span class="font-mono">|E|</span> (directed).
+            </p>
+          </div>
+          <div class="bg-slatebg/85 border border-borderline rounded-xl p-3 space-y-1">
+            <div class="text-xs font-mono font-bold text-emerald-300">Auxiliary Space Complexity: O(V)</div>
+            <p class="text-xs text-slate-300 leading-relaxed">
+              Queue <span class="font-mono">Q</span>, <span class="font-mono">color[]</span>, <span class="font-mono">d[]</span>, and <span class="font-mono">π[]</span> each hold at most <span class="font-mono">|V|</span> entries (excluding the input graph).
+            </p>
+          </div>
+        </div>
+
+        <div class="bg-surface border border-borderline rounded-2xl p-5 space-y-3">
+          <div class="flex items-center justify-between">
+            <h4 class="text-base font-bold text-white">Adjacency Matrix Representation</h4>
+            <span class="font-mono text-xs px-2 py-0.5 rounded bg-amber-500/15 text-amber-300 border border-amber-500/30">Dense Graphs</span>
+          </div>
+          <div class="bg-slatebg/85 border border-borderline rounded-xl p-3 space-y-1">
+            <div class="text-xs font-mono font-bold text-amber-300">Time Complexity: Θ(V²)</div>
+            <p class="text-xs text-slate-300 leading-relaxed">
+              For each of the at most <span class="font-mono">|V|</span> dequeued vertices, BFS scans a full row of length <span class="font-mono">|V|</span>, totaling <span class="font-mono">|V|²</span> checks.
+            </p>
+          </div>
+          <div class="bg-slatebg/85 border border-borderline rounded-xl p-3 space-y-1">
+            <div class="text-xs font-mono font-bold text-emerald-300">Auxiliary Space Complexity: O(V)</div>
+            <p class="text-xs text-slate-300 leading-relaxed">
+              BFS traversal structures (<span class="font-mono">Q</span>, <span class="font-mono">color[]</span>, <span class="font-mono">d[]</span>, <span class="font-mono">π[]</span>) still use <span class="font-mono">O(V)</span> auxiliary space (the matrix itself is <span class="font-mono">Θ(V²)</span>).
+            </p>
+          </div>
+        </div>
+      </div>
+    </section>
+  </div>
+
+  <!-- ==================== TAB 2: APPLICATIONS & EXERCISES ==================== -->
+  <div id="applicationsPanel" class="hidden flex-1 w-full max-w-[1220px] mx-auto px-4 sm:px-6 py-8 sm:py-10 flex flex-col gap-6">
+    <section class="space-y-2">
+      <span class="inline-block text-[11px] font-mono font-semibold uppercase tracking-wider px-2.5 py-1 rounded-full bg-emerald-500/15 text-emerald-300 border border-emerald-500/30">
+        Algorithmic Exercises + Complete Dry Runs
+      </span>
+      <h2 class="text-2xl sm:text-3xl font-bold tracking-tight text-white">Applications &amp; Exercises</h2>
+      <p class="text-sm text-slate-300 max-w-3xl">
+        Click <strong class="text-cyan-300">Explore the Solution</strong> on any exercise to inspect the full proof, edge cases, and a step-by-step sample graph dry run.
+      </p>
+    </section>
+
+    <div id="exercisesGrid" class="grid grid-cols-1 gap-5"></div>
+  </div>
+
+  <!-- ==================== TAB 3: INTERACTIVE VISUALIZER ==================== -->
+  <main id="visualizerPanel" class="hidden flex-1 w-full max-w-[1600px] mx-auto p-4 sm:p-6 grid grid-cols-1 lg:grid-cols-12 gap-5 pb-28 lg:pb-24">
+
+    <!-- LEFT PANEL: INTERACTIVE CANVAS -->
+    <section class="lg:col-span-7 flex flex-col gap-4 min-w-0">
+      <div class="bg-surface border border-borderline rounded-2xl p-3.5 shadow-lg shadow-black/20 flex flex-col gap-3">
+        <div class="flex flex-wrap items-center gap-2.5">
+          <div class="flex items-center gap-1.5 bg-slatebg border border-borderline rounded-xl p-1">
+            <input id="customVertexInput" type="text" maxlength="3" placeholder="Label" aria-label="Custom vertex label" class="w-16 bg-transparent text-xs font-mono text-slate-200 placeholder-slate-500 px-2 py-1 focus:outline-none" />
+            <button type="button" id="addVertexBtn" class="px-3 py-1.5 rounded-lg text-xs font-semibold bg-cyan-500/15 hover:bg-cyan-500/25 text-cyan-300 border border-cyan-500/40 transition-colors flex items-center gap-1.5">
+              <span>+ Add Vertex</span>
+            </button>
+          </div>
+
+          <div class="flex items-center gap-1.5 bg-slatebg border border-borderline rounded-xl px-2 py-1">
+            <select id="deleteVertexSelect" aria-label="Select vertex to delete" class="bg-transparent text-xs font-mono text-slate-200 px-1 py-1 focus:outline-none"></select>
+            <button type="button" id="deleteVertexBtn" class="px-2.5 py-1 rounded-lg text-xs font-semibold bg-slate-700/60 hover:bg-rose-500/20 text-slate-300 hover:text-rose-300 border border-borderline hover:border-rose-500/35 transition-colors">
+              Delete
+            </button>
+          </div>
+
+          <div class="flex items-center gap-2 bg-slatebg border border-borderline rounded-xl px-3 py-1.5">
+            <span class="text-[11px] uppercase tracking-wider font-semibold text-slate-400">Start</span>
+            <select id="startNodeSelect" aria-label="Start Node" class="bg-transparent text-xs font-mono font-semibold text-cyan-300 focus:outline-none"></select>
+          </div>
+
+          <label class="flex items-center gap-2 bg-slatebg border border-borderline rounded-xl px-3 py-1.5 cursor-pointer select-none ml-auto">
+            <input type="checkbox" id="directedToggle" class="accent-cyan-500 rounded" />
+            <span class="text-xs font-medium text-slate-300">Directed</span>
+          </label>
+        </div>
+
+        <div class="flex flex-wrap items-center gap-2.5 pt-2.5 border-t border-borderline/70">
+          <span class="text-[11px] uppercase tracking-wider font-semibold text-slate-400">Edge</span>
+          <div class="flex items-center gap-1.5 bg-slatebg border border-borderline rounded-xl px-2 py-1">
+            <span class="text-[11px] text-slate-400">From</span>
+            <select id="edgeFromSelect" aria-label="Edge From Node" class="bg-transparent text-xs font-mono text-slate-200 px-1 py-1 focus:outline-none"></select>
+            <span class="text-slate-500 font-mono">→</span>
+            <span class="text-[11px] text-slate-400">To</span>
+            <select id="edgeToSelect" aria-label="Edge To Node" class="bg-transparent text-xs font-mono text-slate-200 px-1 py-1 focus:outline-none"></select>
+          </div>
+
+          <div class="flex items-center bg-slatebg p-1 rounded-xl border border-borderline gap-1" role="group" aria-label="Edge style">
+            <button type="button" data-edge-style="straight" class="edge-style-btn px-2.5 py-1 rounded-lg text-[11px] font-semibold transition-colors bg-cyan-500/20 text-cyan-300 border border-cyan-500/40">Straight</button>
+            <button type="button" data-edge-style="curved" class="edge-style-btn px-2.5 py-1 rounded-lg text-[11px] font-semibold transition-colors text-slate-400 hover:text-slate-200 border border-transparent">Curved</button>
+            <button type="button" data-edge-style="manual" class="edge-style-btn px-2.5 py-1 rounded-lg text-[11px] font-semibold transition-colors text-slate-400 hover:text-slate-200 border border-transparent">Manual Draw</button>
+          </div>
+
+          <button type="button" id="addEdgeBtn" class="px-3 py-2 rounded-xl text-xs font-semibold bg-emerald-500/15 hover:bg-emerald-500/25 text-emerald-300 border border-emerald-500/35 transition-colors">+ Add Edge</button>
+          <button type="button" id="deleteEdgeBtn" class="px-3 py-2 rounded-xl text-xs font-semibold bg-slate-700/60 hover:bg-rose-500/20 text-slate-300 hover:text-rose-300 border border-borderline hover:border-rose-500/35 transition-colors">Delete Edge</button>
+          <span id="toolbarFeedback" class="text-xs font-medium text-slate-400 ml-auto transition-opacity"></span>
+        </div>
+      </div>
+
+      <div class="relative bg-surface border border-borderline rounded-2xl shadow-xl shadow-black/25 overflow-hidden flex-1 min-h-[380px] sm:min-h-[470px] flex flex-col">
+        <div id="modeBanner" class="hidden absolute top-3 left-3 right-3 z-20 px-4 py-2 rounded-xl bg-cyan-500/15 border border-cyan-400/50 backdrop-blur-md flex items-center justify-between gap-2 shadow-lg">
+          <div class="flex items-center gap-2 text-xs sm:text-sm font-medium text-cyan-200">
+            <span class="inline-block w-2 h-2 rounded-full bg-activecyan animate-pulse shrink-0"></span>
+            <span id="modeBannerText">Click/tap anywhere on the canvas to place vertex</span>
+          </div>
+          <button type="button" id="exitModeBtn" class="text-[11px] font-mono font-semibold px-2.5 py-1 rounded-lg bg-slatebg/90 text-slate-200 hover:text-white border border-borderline shrink-0">Done (Esc)</button>
+        </div>
+
+        <div id="predictBanner" class="hidden absolute top-3 left-3 right-3 z-20 px-4 py-2.5 rounded-xl bg-amber-500/15 border border-amber-400/50 backdrop-blur-md flex flex-wrap items-center justify-between gap-2 shadow-lg">
+          <div class="flex items-center gap-2 text-xs sm:text-sm font-medium text-amber-200">
+            <span class="inline-block w-2.5 h-2.5 rounded-full bg-amber-400 animate-pulse"></span>
+            <span id="predictPromptText">Predict: Click the next node!</span>
+          </div>
+          <span id="predictResultBadge" class="text-xs font-mono font-semibold px-2.5 py-1 rounded-lg hidden"></span>
+        </div>
+
+        <svg id="graphSvg" class="w-full h-full flex-1 canvas-grid select-none" viewBox="0 0 800 500" preserveAspectRatio="xMidYMid meet">
+          <defs>
+            <marker id="arrow-default" viewBox="0 0 10 10" refX="27" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M 0 1 L 10 5 L 0 9 z" fill="#64748B"></path></marker>
+            <marker id="arrow-active" viewBox="0 0 10 10" refX="27" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M 0 1 L 10 5 L 0 9 z" fill="#06B6D4"></path></marker>
+            <marker id="arrow-visited" viewBox="0 0 10 10" refX="27" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M 0 1 L 10 5 L 0 9 z" fill="#10B981"></path></marker>
+          </defs>
+          <g id="edgesLayer"></g>
+          <g id="previewEdgeLayer"></g>
+          <g id="nodesLayer"></g>
+        </svg>
+
+        <div class="px-4 py-2.5 bg-slatebg/85 border-t border-borderline flex flex-wrap items-center justify-between gap-2 text-[11px] font-medium text-slate-300">
+          <div class="flex flex-wrap items-center gap-x-4 gap-y-1.5">
+            <span class="flex items-center gap-1.5"><span class="w-3 h-3 rounded-full bg-unvisited border border-slate-400"></span> WHITE</span>
+            <span class="flex items-center gap-1.5"><span class="w-3 h-3 rounded-full bg-activecyan glow-cyan"></span> Active</span>
+            <span class="flex items-center gap-1.5"><span class="w-3 h-3 rounded-full bg-queueamber"></span> GRAY (Queue)</span>
+            <span class="flex items-center gap-1.5"><span class="w-3 h-3 rounded-full bg-visitedemerald"></span> BLACK (Visited)</span>
+          </div>
+          <span class="text-slate-500 hidden sm:inline">Drag nodes to rearrange layout</span>
+        </div>
+      </div>
+    </section>
+
+    <!-- RIGHT PANEL: PSEUDOCODE & STATE INSPECTOR -->
+    <section class="lg:col-span-5 flex flex-col gap-4 min-w-0">
+      <div class="bg-surface border border-borderline rounded-2xl p-4 shadow-lg shadow-black/20">
+        <div class="flex items-center justify-between mb-2">
+          <h2 class="text-xs font-semibold uppercase tracking-wider text-slate-400 flex items-center gap-2">
+            <span class="w-2 h-2 rounded-full bg-activecyan"></span>Step Explanation
+          </h2>
+          <span id="stepCounter" class="text-xs font-mono text-slate-400 bg-slatebg px-2 py-0.5 rounded-md border border-borderline">Step 0 / 0</span>
+        </div>
+        <p id="stepExplanation" class="text-sm leading-relaxed text-slate-200 min-h-[44px]">Select a start node and press Play or Step Forward.</p>
+      </div>
+
+      <div class="bg-surface border border-borderline rounded-2xl p-4 shadow-lg shadow-black/20">
+        <div class="flex items-center justify-between mb-2.5">
+          <h2 class="text-xs font-semibold uppercase tracking-wider text-amber-400 flex items-center gap-2">Queue <span class="font-mono text-[10px] px-1.5 py-0.5 rounded bg-amber-500/15 border border-amber-500/30">FIFO</span></h2>
+          <span class="text-[11px] font-mono text-slate-500">Front → Back</span>
+        </div>
+        <div id="queueContainer" class="flex items-center gap-2 min-h-[44px] overflow-x-auto pb-1"></div>
+      </div>
+
+      <div class="bg-surface border border-borderline rounded-2xl p-4 shadow-lg shadow-black/20">
+        <div class="flex items-center justify-between mb-2.5">
+          <h2 class="text-xs font-semibold uppercase tracking-wider text-emerald-400">Visited Order</h2>
+          <span id="visitedCount" class="text-[11px] font-mono text-slate-400">0 nodes</span>
+        </div>
+        <div id="visitedContainer" class="flex flex-wrap items-center gap-2 min-h-[40px]"></div>
+      </div>
+
+      <div class="bg-surface border border-borderline rounded-2xl overflow-hidden shadow-lg shadow-black/20 flex-1 flex flex-col">
+        <div class="px-4 py-2.5 bg-slatebg/70 border-b border-borderline flex items-center justify-between">
+          <h2 class="text-xs font-semibold uppercase tracking-wider text-slate-300 font-mono">BFS(G, s)</h2>
+          <span class="text-[11px] font-mono text-slate-500">O(V + E) · O(V)</span>
+        </div>
+        <div id="pseudocodeContainer" class="p-3 font-mono text-xs sm:text-[13px] leading-7 overflow-x-auto"></div>
+      </div>
+    </section>
+
+    <!-- BOTTOM PANEL: RESULTING BFS TREE -->
+    <section class="lg:col-span-12 bg-surface border border-borderline rounded-2xl shadow-xl shadow-black/25 overflow-hidden flex flex-col">
+      <div class="px-4 sm:px-6 py-3.5 bg-slatebg/70 border-b border-borderline flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <h2 class="text-sm sm:text-base font-bold text-white flex items-center gap-2">
+            Resulting BFS Tree G<sub>π</sub>
+            <span class="hidden sm:inline-block text-[10px] font-mono font-semibold uppercase tracking-wider px-2 py-0.5 rounded-full bg-slate-800 text-slate-300 border border-borderline">Shortest-Path Tree</span>
+          </h2>
+          <p class="text-[11px] sm:text-xs text-slate-400">Edges connect each discovered vertex <span class="font-mono text-slate-300">v</span> to its predecessor <span class="font-mono text-cyan-300">π[v]</span>, layered by <span class="font-mono text-amber-300">d[v] = δ(s, v)</span>. Exact for <strong>unweighted graphs</strong> or <strong>unit edge weight 1</strong>.</p>
+        </div>
+        <span id="bfsTreeStatusBadge" class="text-[11px] font-mono font-semibold px-2.5 py-1 rounded-full bg-slate-800 text-slate-400 border border-borderline">Waiting to start</span>
+      </div>
+
+      <div class="px-4 sm:px-6 py-3 bg-slatebg/40 border-b border-borderline/70 flex flex-wrap items-center gap-x-5 gap-y-2 text-xs">
+        <div><span class="text-slate-400">Root:</span> <span id="treeStatRoot" class="font-mono font-bold text-cyan-300">—</span></div>
+        <div><span class="text-slate-400">Reachable:</span> <span id="treeStatReachable" class="font-mono font-bold text-emerald-300">0</span></div>
+        <div><span class="text-slate-400">Tree Edges:</span> <span id="treeStatEdges" class="font-mono font-bold text-amber-300">0</span></div>
+        <div><span class="text-slate-400">Max Depth:</span> <span id="treeStatDepth" class="font-mono font-bold text-slate-200">0</span></div>
+      </div>
+
+      <div class="grid grid-cols-1 xl:grid-cols-12">
+        <div class="xl:col-span-8 relative w-full min-h-[240px] sm:min-h-[300px] bg-slatebg/60 canvas-grid flex items-center justify-center p-2 sm:p-4 border-b xl:border-b-0 xl:border-r border-borderline/70">
+          <div id="bfsTreeEmptyState" class="text-center max-w-md px-4 py-8">
+            <p id="bfsTreeEmptyText" class="text-xs sm:text-sm text-slate-400">Run or step through BFS to generate the BFS Tree rooted at <span class="font-mono text-cyan-300">A</span>.</p>
+          </div>
+          <svg id="bfsTreeSvg" class="hidden w-full h-auto max-h-[390px] select-none" viewBox="0 0 760 280" preserveAspectRatio="xMidYMid meet">
+            <defs>
+              <marker id="tree-arrow" viewBox="0 0 10 10" refX="26" refY="5" markerWidth="5.5" markerHeight="5.5" orient="auto-start-reverse"><path d="M 0 1 L 10 5 L 0 9 z" fill="#10B981"></path></marker>
+              <marker id="tree-arrow-path" viewBox="0 0 10 10" refX="26" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse"><path d="M 0 1 L 10 5 L 0 9 z" fill="#06B6D4"></path></marker>
+            </defs>
+            <g id="bfsTreeGuidesLayer"></g>
+            <g id="bfsTreeEdgesLayer"></g>
+            <g id="bfsTreeNodesLayer"></g>
+          </svg>
+        </div>
+
+        <!-- Side Query Panel: Shortest Distance & Path from BFS Tree -->
+        <aside class="xl:col-span-4 p-4 sm:p-5 bg-slatebg/45 flex flex-col gap-3.5">
+          <div class="flex items-center justify-between">
+            <h3 class="text-xs sm:text-sm font-bold text-white uppercase tracking-wider">Tree Shortest Distance &amp; Path</h3>
+            <span class="text-[10px] font-mono px-2 py-0.5 rounded bg-cyan-500/15 text-cyan-300 border border-cyan-500/30">w = 1</span>
+          </div>
+          <p class="text-[11px] text-slate-400 leading-relaxed">
+            Valid for unweighted graphs or graphs where every edge has weight <span class="font-mono text-slate-200">1</span>. Uses the BFS tree <span class="font-mono text-emerald-300">G<sub>π</sub></span>.
+          </p>
+
+          <div class="grid grid-cols-2 gap-2.5">
+            <label class="flex flex-col gap-1 text-[11px] text-slate-400 font-mono">
+              From Vertex
+              <select id="treeQueryFromSelect" class="bg-slatebg border border-borderline rounded-xl px-2.5 py-2 text-xs text-cyan-300 focus:outline-none focus:border-activecyan"></select>
+            </label>
+            <label class="flex flex-col gap-1 text-[11px] text-slate-400 font-mono">
+              To Vertex
+              <select id="treeQueryToSelect" class="bg-slatebg border border-borderline rounded-xl px-2.5 py-2 text-xs text-emerald-300 focus:outline-none focus:border-activecyan"></select>
+            </label>
+          </div>
+
+          <div class="bg-surface border border-borderline rounded-xl p-3.5 space-y-2 text-xs">
+            <div class="flex items-center justify-between gap-2">
+              <span class="text-slate-400">Shortest Distance <span class="font-mono text-cyan-300">(δ)</span>:</span>
+              <span id="treeQueryDistance" class="font-mono font-bold text-amber-300 text-sm">—</span>
+            </div>
+            <div class="space-y-1">
+              <span class="text-slate-400 block">Tree Path:</span>
+              <div id="treeQueryPath" class="font-mono font-semibold text-cyan-200 bg-slatebg/90 border border-borderline/80 rounded-lg px-2.5 py-2 break-words">
+                Select two vertices to inspect.
+              </div>
+            </div>
+            <p id="treeQueryNote" class="text-[11px] text-slate-400 leading-relaxed"></p>
+          </div>
+        </aside>
+      </div>
+    </section>
+  </main>
+
+  <!-- ==================== TAB 4: CODE (C & PYTHON) ==================== -->
+  <div id="codePanel" class="hidden flex-1 w-full max-w-[1220px] mx-auto px-4 sm:px-6 py-8 sm:py-10 flex flex-col gap-6">
+    <section class="bg-surface border border-borderline rounded-2xl p-6 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
+      <div class="space-y-1">
+        <span class="inline-block text-[11px] font-mono font-semibold uppercase tracking-wider px-2.5 py-1 rounded-full bg-cyan-500/15 text-cyan-300 border border-cyan-500/30">
+          Reference Implementations · O(V + E)
+        </span>
+        <h2 class="text-2xl sm:text-3xl font-bold tracking-tight text-white">BFS Code Implementations</h2>
+        <p class="text-sm text-slate-300">Switch between C and Python implementations with shortest-path reconstruction, bipartite testing, and clean memory management.</p>
+      </div>
+      <div class="flex items-center gap-2 bg-slatebg p-1 rounded-xl border border-borderline shrink-0">
+        <button type="button" id="codeLangCBtn" data-code-lang="c" class="code-lang-btn px-4 py-2 rounded-lg text-xs font-mono font-bold bg-cyan-500/20 text-cyan-300 border border-cyan-500/40 cursor-pointer">
+          C
+        </button>
+        <button type="button" id="codeLangPythonBtn" data-code-lang="python" class="code-lang-btn px-4 py-2 rounded-lg text-xs font-mono font-bold text-slate-300 hover:text-white border border-transparent cursor-pointer">
+          Python
+        </button>
+      </div>
+    </section>
+
+    <section class="bg-surface border border-borderline rounded-2xl overflow-hidden shadow-xl shadow-black/25">
+      <div class="px-5 py-3.5 bg-slatebg/85 border-b border-borderline flex items-center justify-between gap-3">
+        <div>
+          <h3 id="codeTitle" class="text-sm sm:text-base font-mono font-bold text-cyan-300">bfs_adjacency_list.c</h3>
+          <p id="codeSubtitle" class="text-xs text-slate-400">Adjacency-list BFS with FIFO queue, d[], pi[], PRINT-PATH, and free_graph()</p>
+        </div>
+        <div class="flex items-center gap-2">
+          <span id="copyCodeStatus" class="text-xs font-mono text-emerald-300 hidden">Copied!</span>
+          <button type="button" id="copyCodeBtn" class="px-3.5 py-1.5 rounded-lg text-xs font-semibold bg-cyan-500/15 hover:bg-cyan-500/25 text-cyan-300 border border-cyan-500/35 transition-colors cursor-pointer">
+            Copy Code
+          </button>
+        </div>
+      </div>
+      <pre class="p-5 overflow-x-auto text-xs sm:text-[13px] leading-6 font-mono text-slate-200 bg-slatebg/60"><code id="codeBlockContent"></code></pre>
+    </section>
+  </div>
+
+  <!-- ==================== TAB 5: CHECK YOUR UNDERSTANDING ==================== -->
+  <div id="quizPanel" class="hidden flex-1 w-full max-w-[1060px] mx-auto px-4 sm:px-6 py-8 sm:py-10 flex flex-col gap-6">
+    <section class="bg-surface border border-borderline rounded-2xl p-6 flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4">
+      <div class="space-y-1">
+        <span class="inline-block text-[11px] font-mono font-semibold uppercase tracking-wider px-2.5 py-1 rounded-full bg-cyan-500/15 text-cyan-300 border border-cyan-500/30">
+          Per-Question Grading · 10 Questions
+        </span>
+        <h2 class="text-2xl sm:text-3xl font-bold tracking-tight text-white">Check Your Understanding</h2>
+        <p class="text-sm text-slate-300">Select an option and click <strong class="text-cyan-300">Submit Answer</strong> on each question for immediate feedback and mathematical explanation.</p>
+      </div>
+      <div class="grid grid-cols-2 sm:grid-cols-4 gap-2.5 shrink-0 font-mono text-xs">
+        <div class="bg-slatebg border border-borderline rounded-xl px-3.5 py-2.5 text-center">
+          <div class="text-slate-400 text-[10px] uppercase">Attempted</div>
+          <div id="quizAttemptedCount" class="text-base font-bold text-white">0 / 10</div>
+        </div>
+        <div class="bg-slatebg border border-emerald-500/35 rounded-xl px-3.5 py-2.5 text-center">
+          <div class="text-emerald-300 text-[10px] uppercase">Correct</div>
+          <div id="quizCorrectCount" class="text-base font-bold text-emerald-300">0</div>
+        </div>
+        <div class="bg-slatebg border border-rose-500/35 rounded-xl px-3.5 py-2.5 text-center">
+          <div class="text-rose-300 text-[10px] uppercase">Incorrect</div>
+          <div id="quizIncorrectCount" class="text-base font-bold text-rose-300">0</div>
+        </div>
+        <div class="bg-slatebg border border-amber-500/35 rounded-xl px-3.5 py-2.5 text-center">
+          <div class="text-amber-300 text-[10px] uppercase">Remaining</div>
+          <div id="quizRemainingCount" class="text-base font-bold text-amber-300">10</div>
+        </div>
+      </div>
+    </section>
+
+    <div id="quizQuestionsContainer" class="flex flex-col gap-4"></div>
+
+    <div class="flex justify-end pt-1">
+      <button type="button" id="resetQuizBtn" class="px-5 py-2.5 rounded-xl text-xs sm:text-sm font-semibold bg-surface hover:bg-slate-700 text-slate-200 border border-borderline transition-colors cursor-pointer">
+        Reset All Questions
+      </button>
+    </div>
+  </div>
+
+  <!-- ==================== FOOTER ==================== -->
+  <footer id="siteFooter" class="w-full border-t border-borderline bg-slatebg/95 mt-auto">
+    <div class="max-w-[1600px] mx-auto px-4 sm:px-6 py-6 flex flex-col sm:flex-row items-center justify-between gap-4 text-xs text-slate-400">
+      <div class="space-y-1 text-center sm:text-left">
+        <div class="text-sm font-semibold text-slate-100">Licensed by Surajit Sahoo</div>
+        <div>For academic purpose only @2026</div>
+      </div>
+      <div class="text-center sm:text-right font-mono text-cyan-300">
+        Suggestions : <a href="mailto:authordmgt123@gmail.com" class="underline hover:text-cyan-200">authordmgt123@gmail.com</a>
+      </div>
+    </div>
+  </footer>
+
+  <!-- ==================== FIXED BOTTOM PLAYBACK BAR (VISUALIZER) ==================== -->
+  <div id="playbackBar" class="hidden fixed bottom-0 left-0 right-0 z-30 border-t border-borderline bg-surface/92 backdrop-blur-md">
+    <div class="max-w-[1600px] mx-auto px-4 sm:px-6 py-3 flex flex-wrap items-center justify-between gap-3">
+      <div class="flex items-center gap-2">
+        <button type="button" id="resetBtn" class="px-3 py-2 rounded-xl text-xs font-semibold bg-slatebg hover:bg-slate-700 text-slate-300 border border-borderline transition-colors">Reset</button>
+        <button type="button" id="stepBackBtn" class="px-3 py-2 rounded-xl text-xs font-semibold bg-slatebg hover:bg-slate-700 text-slate-200 border border-borderline transition-colors disabled:opacity-40 disabled:cursor-not-allowed">Step Back</button>
+        <button type="button" id="playPauseBtn" class="px-5 py-2 rounded-xl text-xs font-bold bg-activecyan hover:bg-cyan-400 text-slate-950 shadow-lg shadow-cyan-500/25 transition-all flex items-center gap-2 min-w-[100px] justify-center">
+          <svg id="playIcon" class="w-4 h-4" viewBox="0 0 24 24" fill="currentColor"><polygon points="6 4 20 12 6 20 6 4"></polygon></svg>
+          <svg id="pauseIcon" class="w-4 h-4 hidden" viewBox="0 0 24 24" fill="currentColor"><rect x="6" y="4" width="4" height="16"></rect><rect x="14" y="4" width="4" height="16"></rect></svg>
+          <span id="playPauseLabel">Play</span>
+        </button>
+        <button type="button" id="stepForwardBtn" class="px-3 py-2 rounded-xl text-xs font-semibold bg-slatebg hover:bg-slate-700 text-slate-200 border border-borderline transition-colors disabled:opacity-40 disabled:cursor-not-allowed">Step Forward</button>
+      </div>
+
+      <div class="flex items-center gap-3 bg-slatebg px-3.5 py-1.5 rounded-xl border border-borderline">
+        <span class="text-[11px] uppercase tracking-wider font-semibold text-slate-400">Speed</span>
+        <input id="speedSlider" type="range" min="1" max="5" step="1" value="3" class="w-24 sm:w-32 cursor-pointer" />
+        <span id="speedLabel" class="text-xs font-mono text-cyan-300 w-9 text-right">1.0×</span>
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================== APPLICATION SCRIPT ==================== -->
+  <script>
+    (() => {
+      // ---------------- EXERCISES (6) WITH INTERACTIVE SVG GRAPHS & STEP DRY RUNS ----------------
+      const EXERCISES = [
+        {
+          title: '1. Diameter of a Tree',
+          complexity: 'O(V + E)',
+          summary: 'Compute max_{u,v ∈ V} δ(u, v) in an acyclic connected graph (tree) T.',
+          idea: 'Find the longest simple path between any two vertices in a tree using two BFS passes instead of running BFS from every node.',
+          steps: '1. Pick any vertex x and run BFS to find the farthest vertex u. 2. Run a second BFS starting from u to find the farthest vertex v. 3. Return d_u[v] as the diameter.',
+          proof: 'In a tree, any two longest paths share at least one vertex, so you can swap the overlapping end of a diameter path with the path from x to u without losing length. Therefore u is guaranteed to be one endpoint of a diameter, and the BFS from u finds the other endpoint v.',
+          edgeCases: 'Single vertex (|V|=1): diameter = 0. Path graph of n vertices: diameter = n − 1. Disconnected forest: apply per component.',
+          graph: {
+            nodes: [
+              { id: 'A', x: 70, y: 105 },
+              { id: 'B', x: 185, y: 105 },
+              { id: 'C', x: 300, y: 105 },
+              { id: 'D', x: 415, y: 105 },
+              { id: 'E', x: 185, y: 185 },
+            ],
+            edges: [
+              ['A', 'B'], ['B', 'C'], ['C', 'D'], ['B', 'E'],
+            ],
+          },
+          dryRunSteps: [
+            { active: 'A', queue: ['A'], visited: ['A'], dist: 'd[A]=0', decision: 'Enqueue A (Pass 1)', note: 'Pass 1: Start BFS at A to find a farthest endpoint.' },
+            { active: 'B', queue: ['B'], visited: ['A', 'B'], dist: 'd[B]=1', decision: 'Discover B', note: 'Dequeue A; discover B at distance 1.' },
+            { active: 'C', queue: ['C', 'E'], visited: ['A', 'B', 'C', 'E'], dist: 'd[C]=2, d[E]=2', decision: 'Discover C, E', note: 'Dequeue B; discover C and E at distance 2.' },
+            { active: 'D', queue: ['D'], visited: ['A', 'B', 'C', 'E', 'D'], dist: 'd[D]=3', decision: 'Pick D → Pass 2', note: 'Pass 1 farthest vertex: D (d=3). Now run Pass 2 from D.' },
+            { active: 'E', queue: ['A', 'E'], visited: ['D', 'C', 'B', 'A', 'E'], dist: 'd_D[E]=3', decision: 'Diameter = 3', note: 'Pass 2 from D reaches E at distance 3. Diameter = 3 (D–C–B–E).' },
+          ],
+        },
+        {
+          title: '2. Bipartite Graph Testing (2-Coloring)',
+          complexity: 'O(V + E)',
+          summary: 'Decide whether G = (V, E) admits a partition V = V₁ ⊔ V₂ with no intra-set edges.',
+          idea: 'Try to color vertices alternately with 0 and 1 (even and odd BFS layers) so no two connected vertices share a color.',
+          steps: '1. Color an unvisited start vertex s with 0 and push to queue. 2. For each neighbor v of u: if unvisited, set color[v] = 1 − color[u] and enqueue. 3. If color[v] == color[u], return False (not bipartite).',
+          proof: 'A graph is 2-colorable if and only if it has no odd-length cycle. Two vertices on the same BFS layer (or connected by an edge with equal color) force an odd cycle when joined back to their lowest common ancestor.',
+          edgeCases: 'Disconnected graphs: loop over all unvisited vertices. Self-loop (u, u): immediately non-bipartite. Empty edge set: bipartite.',
+          graph: {
+            nodes: [
+              { id: 'A', x: 110, y: 65 },
+              { id: 'B', x: 350, y: 65 },
+              { id: 'C', x: 350, y: 175 },
+              { id: 'D', x: 110, y: 175 },
+            ],
+            edges: [
+              ['A', 'B'], ['B', 'C'], ['C', 'D'], ['D', 'A'],
+            ],
+          },
+          dryRunSteps: [
+            { active: 'A', queue: ['A'], visited: ['A'], dist: 'c[A]=0', decision: 'Color A = 0', note: 'Initialize source A with color 0 (even layer).' },
+            { active: 'B', queue: ['B', 'D'], visited: ['A', 'B', 'D'], dist: 'c[B]=1, c[D]=1', decision: 'Color B, D = 1', note: 'Neighbors of A receive opposite color 1.' },
+            { active: 'C', queue: ['C'], visited: ['A', 'B', 'D', 'C'], dist: 'c[C]=0', decision: 'No conflict', note: 'B and D both check C: color 0 ≠ 1 (no conflict).' },
+            { active: 'C', queue: [], visited: ['A', 'B', 'D', 'C'], dist: 'BIPARTITE', decision: 'Accept (True)', note: 'Queue empty with zero conflicts. Cycle A–B–C–D is bipartite.' },
+          ],
+        },
+        {
+          title: '3. Shortest-Path Reconstruction (PRINT-PATH)',
+          complexity: 'O(δ(s, v))',
+          summary: 'Recover an explicit shortest path ⟨s, …, v⟩ using BFS predecessor pointers π.',
+          idea: 'Record who first discovered each vertex (parent[v] = u), then walk backward from the target to the source and reverse.',
+          steps: '1. Run BFS from s while storing parent[v] = u on first discovery. 2. Start at target v and follow parent pointers until s (or None). 3. Reverse the collected vertices to print s → … → v.',
+          proof: 'Because BFS discovers every reachable vertex at its minimum hop distance δ(s, v), following parent pointers strictly decreases distance by 1 at each step until reaching s.',
+          edgeCases: 'd[v] = ∞ (unreachable): report no path exists. v = s: print s.',
+          graph: {
+            nodes: [
+              { id: 'A', x: 75, y: 120 },
+              { id: 'B', x: 195, y: 65 },
+              { id: 'C', x: 195, y: 175 },
+              { id: 'D', x: 325, y: 65 },
+              { id: 'G', x: 440, y: 120 },
+            ],
+            edges: [
+              ['A', 'B'], ['A', 'C'], ['B', 'D'], ['D', 'G'], ['C', 'G'],
+            ],
+          },
+          dryRunSteps: [
+            { active: 'A', queue: ['A'], visited: ['A'], dist: 'π[A]=NIL', decision: 'Start at A', note: 'BFS from A sets π[B]=A, π[C]=A, d=0.' },
+            { active: 'B', queue: ['B', 'C'], visited: ['A', 'B', 'C'], dist: 'π[D]=B', decision: 'Set π[D]=B', note: 'D is discovered from B with d[D]=2.' },
+            { active: 'D', queue: ['D', 'G'], visited: ['A', 'B', 'C', 'D', 'G'], dist: 'π[G]=D', decision: 'Set π[G]=D', note: 'G is first discovered from D (d[G]=3), not C (d=3).' },
+            { active: 'G', queue: [], visited: ['A', 'B', 'D', 'G'], dist: 'A→B→D→G', decision: 'Reconstruct', note: 'Unwinding π from G gives shortest path A → B → D → G.' },
+          ],
+        },
+        {
+          title: '4. Connected Components',
+          complexity: 'O(V + E)',
+          summary: 'Partition an undirected graph into equivalence classes under reachability.',
+          idea: 'Whenever a BFS finishes and some vertices are still unvisited, those remaining vertices belong to separate islands (components).',
+          steps: '1. Initialize count = 0 and a visited set. 2. Loop over every vertex v in V. 3. If v is unvisited, increment count and run BFS from v to mark its entire component.',
+          proof: 'Reachability partitions V into disjoint connected sets. Each BFS call visits every vertex in exactly one unvisited component and cannot cross to another component.',
+          edgeCases: 'Isolated vertices form singleton components. Null graph (|V|=0): 0 components.',
+          graph: {
+            nodes: [
+              { id: 'A', x: 80, y: 80 },
+              { id: 'B', x: 185, y: 155 },
+              { id: 'C', x: 80, y: 175 },
+              { id: 'D', x: 295, y: 85 },
+              { id: 'E', x: 385, y: 155 },
+              { id: 'F', x: 455, y: 75 },
+            ],
+            edges: [
+              ['A', 'B'], ['B', 'C'], ['C', 'A'], ['D', 'E'],
+            ],
+          },
+          dryRunSteps: [
+            { active: 'A', queue: [], visited: ['A', 'B', 'C'], dist: 'Comp 1', decision: 'Count = 1', note: 'Outer loop starts at A → discovers {A, B, C}.' },
+            { active: 'D', queue: [], visited: ['A', 'B', 'C', 'D', 'E'], dist: 'Comp 2', decision: 'Count = 2', note: 'Next unvisited vertex D → discovers {D, E}.' },
+            { active: 'F', queue: [], visited: ['A', 'B', 'C', 'D', 'E', 'F'], dist: 'Comp 3', decision: 'Count = 3', note: 'Next unvisited vertex F → singleton component {F}. Total: 3.' },
+          ],
+        },
+        {
+          title: '5. Undirected Cycle Detection',
+          complexity: 'O(V + E)',
+          summary: 'Determine whether an undirected graph contains at least one simple cycle.',
+          idea: 'In a tree there are no shortcuts between already-seen nodes; if BFS sees an already-visited neighbor that is not its parent, there is a cycle.',
+          steps: '1. Run BFS keeping parent[v]. 2. For each neighbor v of u: if v is unvisited, set parent[v] = u and enqueue. 3. Else if v != parent[u], report a cycle.',
+          proof: 'Because the BFS parent edges form a spanning forest, any extra edge (u, v) with v ≠ parent[u] closes a cycle with the two parent paths back to their common ancestor.',
+          edgeCases: 'Parallel edges in a multigraph form a 2-cycle. Forest with no edges returns false.',
+          graph: {
+            nodes: [
+              { id: 'A', x: 150, y: 65 },
+              { id: 'B', x: 340, y: 65 },
+              { id: 'C', x: 245, y: 185 },
+            ],
+            edges: [
+              ['A', 'B'], ['B', 'C'], ['C', 'A'],
+            ],
+          },
+          dryRunSteps: [
+            { active: 'A', queue: ['A'], visited: ['A'], dist: 'π[A]=NIL', decision: 'Enqueue A', note: 'Enqueue A with d[A]=0.' },
+            { active: 'B', queue: ['B', 'C'], visited: ['A', 'B', 'C'], dist: 'π[B]=A, π[C]=A', decision: 'Discover B, C', note: 'Dequeue A; discover B and C.' },
+            { active: 'C', queue: ['C'], visited: ['A', 'B', 'C'], dist: 'CYCLE (B–C)', decision: 'Cycle Found', note: 'Dequeue B: A is parent (skip), C is already visited and C ≠ π[B] → Cycle detected!' },
+          ],
+        },
+        {
+          title: '6. Multi-Source Shortest Distance',
+          complexity: 'O(V + E)',
+          summary: 'Compute dist(v) = min_{s ∈ S} δ(s, v) for a non-empty source set S ⊆ V.',
+          idea: 'Start BFS with all source nodes in the queue at distance 0 at the same time so all waves expand together.',
+          steps: '1. For every s in S, set dist[s] = 0, mark visited, and enqueue s. 2. Run standard BFS. 3. The first wave to reach v gives the shortest distance from any source in S.',
+          proof: 'Adding a dummy super-source connected to every s ∈ S with 0-edge hops is identical to seeding the FIFO queue with all elements of S at depth 0.',
+          edgeCases: 'S = V: all distances are 0. S = ∅: all distances are ∞.',
+          graph: {
+            nodes: [
+              { id: 'A', x: 65, y: 120 },
+              { id: 'B', x: 155, y: 120 },
+              { id: 'C', x: 245, y: 120 },
+              { id: 'D', x: 335, y: 120 },
+              { id: 'E', x: 425, y: 120 },
+            ],
+            edges: [
+              ['A', 'B'], ['B', 'C'], ['C', 'D'], ['D', 'E'],
+            ],
+          },
+          dryRunSteps: [
+            { active: 'A', queue: ['A', 'E'], visited: ['A', 'E'], dist: 'd[A]=0, d[E]=0', decision: 'Seed {A, E}', note: 'Sources S = {A, E} are both enqueued at distance 0.' },
+            { active: 'B', queue: ['B', 'D'], visited: ['A', 'E', 'B', 'D'], dist: 'd[B]=1, d[D]=1', decision: 'Wave 1', note: 'Wave 1 expands to B and D at distance 1.' },
+            { active: 'C', queue: ['C'], visited: ['A', 'E', 'B', 'D', 'C'], dist: 'd[C]=2', decision: 'Wave 2', note: 'Wave 2 reaches C at distance 2 from both sources.' },
+          ],
+        },
+      ];
+
+      // ---------------- 10 MODERATE-LEVEL QUIZ QUESTIONS ----------------
+      const QUIZ_QUESTIONS = [
+        {
+          q: '1. In an undirected graph G = (V, E), suppose BFS from s yields d[u] = 4 and d[v] = 2. Which statement about any edge (u, v) ∈ E is guaranteed?',
+          options: [
+            '(u, v) cannot exist because |d[u] − d[v]| > 1',
+            '(u, v) can exist; the triangle inequality only requires d[u] ≤ d[v] + 1',
+            'π[u] must equal v',
+            'G must contain an odd cycle',
+          ],
+          ans: 1,
+          exp: 'Edges can connect vertices across non-adjacent BFS layers (cross/back edges in undirected graphs). The invariant is d[u] ≤ d[v] + 1, not |d[u] − d[v]| ≤ 1.',
+        },
+        {
+          q: '2. During BFS, the FIFO queue currently holds ⟨u₁, u₂, u₃, u₄⟩ with distances ⟨3, 3, 4, 4⟩. After dequeuing u₁ and scanning its neighbors, which distance is impossible for a newly enqueued vertex v?',
+          options: ['d[v] = 4', 'd[v] = 5', 'd[v] = 3', 'Both 3 and 5'],
+          ans: 2,
+          exp: 'Because u₁ has d[u₁] = 3, any WHITE neighbor v discovered from u₁ gets d[v] = d[u₁] + 1 = 4. A distance of 3 would already have been discovered at depth ≤ 3.',
+        },
+        {
+          q: '3. Consider a directed graph where s has edges to a and b, a has an edge to c (weight 1), and b has an edge to c (weight 10). What does standard unweighted BFS compute for d[c]?',
+          options: ['10', '11', '2', '3'],
+          ans: 2,
+          exp: 'Standard BFS ignores edge weights and counts hops: s → a → c has 2 edges, so d[c] = 2.',
+        },
+        {
+          q: '4. Why does BFS on an adjacency matrix take Θ(V²) even when |E| = V − 1 (a tree)?',
+          options: [
+            'The queue stores all V² pairs of vertices',
+            'Each of the V dequeued vertices scans an entire row of length V to locate incident edges',
+            'Recursion depth reaches V²',
+            'Distance relaxation runs V times per edge',
+          ],
+          ans: 1,
+          exp: 'Checking adjacency in a matrix requires iterating over all V columns for every dequeued vertex, yielding ∑_{u∈V} V = V².',
+        },
+        {
+          q: '5. In the proof of Theorem 1, suppose a reachable vertex v has d[v] > δ(s, v) and is chosen to minimize δ(s, v). For its predecessor u on a shortest path to v, why can’t v still be WHITE when u is dequeued?',
+          options: [
+            'By minimality d[u] = δ(s, u), so scanning (u, v) would set d[v] = d[u] + 1 = δ(s, v), contradicting d[v] > δ(s, v)',
+            'WHITE vertices are deleted before u is dequeued',
+            'u cannot have outgoing edges in a BFS tree',
+            'δ(s, u) must equal δ(s, v)',
+          ],
+          ans: 0,
+          exp: 'Minimality guarantees d[u] = δ(s, u). When u is dequeued, a WHITE neighbor v receives d[v] = d[u] + 1 = δ(s, v), contradicting the assumption.',
+        },
+        {
+          q: '6. Suppose you run BFS from s on a connected undirected graph and observe an edge (x, y) ∈ E with d[x] = d[y] = 5. What structural property follows?',
+          options: [
+            'G is a tree',
+            'G is not bipartite (it contains an odd-length cycle)',
+            'x and y share the same parent π',
+            'G is disconnected',
+          ],
+          ans: 1,
+          exp: 'Walking from x up to their lowest common ancestor w in the BFS tree at depth k takes 5 − k steps, and from w down to y takes 5 − k steps; adding edge (x, y) forms a cycle of odd length 2(5 − k) + 1.',
+        },
+        {
+          q: '7. In the two-pass BFS algorithm for tree diameter, why is the second BFS guaranteed to find a true diameter endpoint if the first BFS starts at an arbitrary vertex x?',
+          options: [
+            'Every vertex in a tree has degree at most 2',
+            'Any longest path in a tree shares at least one vertex with the path from x to its farthest vertex u, allowing path exchange',
+            'BFS visits leaves in decreasing order of degree',
+            'Tree distances satisfy d(x, y) = d(x, u) + d(u, y)',
+          ],
+          ans: 1,
+          exp: 'By the path-exchange property of trees, replacing the overlapping prefix of a global diameter with the path from x to u yields another path of at least the same length.',
+        },
+        {
+          q: '8. When using BFS to detect cycles in an undirected graph, why must we check v ≠ π[u] for an already-visited neighbor v?',
+          options: [
+            'Because π[u] is always BLACK while other neighbors are GRAY',
+            'The undirected edge {u, π[u]} back to u’s own parent is part of the spanning tree and does not form a cycle',
+            'Adjacency lists duplicate parent pointers',
+            'Queue order reverses on tree edges',
+          ],
+          ans: 1,
+          exp: 'In an undirected adjacency list, u’s parent π[u] appears in Adj[u]; ignoring that single tree edge prevents false positives.',
+        },
+        {
+          q: '9. In Multi-Source BFS with source set S ⊂ V, how does the predecessor subgraph G_π behave compared to single-source BFS?',
+          options: [
+            'It forms a breadth-first forest of |S| trees (or fewer if components merge)',
+            'It always contains a directed cycle among sources',
+            'Distances d[v] may exceed single-source distances',
+            'It requires O(V · |S|) time',
+          ],
+          ans: 0,
+          exp: 'Each source s ∈ S starts with π[s] = NIL and d[s] = 0; each reachable vertex gets a parent on a shortest path from the nearest source in O(V + E) total time.',
+        },
+        {
+          q: '10. A directed graph G has a vertex t with in-degree 0 (and t ≠ s). What are d[t] and π[t] after BFS(G, s)?',
+          options: [
+            'd[t] = 0, π[t] = s',
+            'd[t] = ∞, π[t] = NIL',
+            'd[t] = |V| − 1, π[t] = s',
+            'd[t] = 1, π[t] = NIL',
+          ],
+          ans: 1,
+          exp: 'With no incoming edges, t is unreachable from s, so it remains WHITE with d[t] = ∞ and π[t] = NIL.',
+        },
+      ];
+
+      // ---------------- CODE TAB DATA (C & PYTHON) ----------------
+      const CODE_SNIPPETS = {
+        c: {
+          title: 'bfs_gfg.c',
+          subtitle: 'Classic GeeksforGeeks-style Adjacency List BFS Traversal in C (with shortest distance helper)',
+          content: `#include <stdbool.h>
+#include <stdio.h>
+#include <stdlib.h>
+
+// BFS from given source s using queue (GeeksforGeeks style)
+void bfs(int adj[][100], int V, int s, bool visited[]) {
+    int queue[100];
+    int front = 0, rear = 0;
+
+    visited[s] = true;
+    queue[rear++] = s;
+
+    while (front < rear) {
+        int curr = queue[front++];
+        printf("%d ", curr);
+
+        // Visit all unvisited neighbors of curr
+        for (int i = 0; i < V; i++) {
+            if (adj[curr][i] == 1 && !visited[i]) {
+                visited[i] = true;
+                queue[rear++] = i;
+            }
+        }
+    }
+}
+
+// Shortest unweighted distance from source s to all vertices
+void bfsShortestDistance(int adj[][100], int V, int s, int dist[]) {
+    int queue[100];
+    int front = 0, rear = 0;
+
+    for (int i = 0; i < V; i++) dist[i] = -1;
+    dist[s] = 0;
+    queue[rear++] = s;
+
+    while (front < rear) {
+        int u = queue[front++];
+        for (int v = 0; v < V; v++) {
+            if (adj[u][v] == 1 && dist[v] == -1) {
+                dist[v] = dist[u] + 1;
+                queue[rear++] = v;
+            }
+        }
+    }
+}
+
+void addEdge(int adj[][100], int u, int v) {
+    adj[u][v] = 1;
+    adj[v][u] = 1; // Undirected graph
+}
+
+int main(void) {
+    int V = 5;
+    int adj[100][100] = {0};
+
+    addEdge(adj, 0, 1);
+    addEdge(adj, 0, 2);
+    addEdge(adj, 1, 3);
+    addEdge(adj, 1, 4);
+
+    bool visited[100] = {false};
+    printf("BFS starting from 0: ");
+    bfs(adj, V, 0, visited);
+    printf("\\n");
+
+    int dist[100];
+    bfsShortestDistance(adj, V, 0, dist);
+    printf("Distance to 4: %d\\n", dist[4]);
+    return 0;
+}`,
+        },
+        python: {
+          title: 'bfs_gfg.py',
+          subtitle: 'Classic GeeksforGeeks-style BFS Traversal in Python using collections.deque',
+          content: `from collections import deque
+
+
+def bfs_of_graph(adj, start=0):
+    """Standard BFS traversal from a given source vertex (GeeksforGeeks style)."""
+    V = len(adj)
+    visited = [False] * V
+    res = []
+
+    q = deque()
+    visited[start] = True
+    q.append(start)
+
+    while q:
+        curr = q.popleft()
+        res.append(curr)
+
+        # Visit all unvisited vertices adjacent to curr
+        for x in adj[curr]:
+            if not visited[x]:
+                visited[x] = True
+                q.append(x)
+
+    return res
+
+
+def bfs_shortest_distances(adj, start=0):
+    """Returns shortest hop distance list from start (-1 if unreachable)."""
+    V = len(adj)
+    dist = [-1] * V
+    q = deque([start])
+    dist[start] = 0
+
+    while q:
+        u = q.popleft()
+        for v in adj[u]:
+            if dist[v] == -1:
+                dist[v] = dist[u] + 1
+                q.append(v)
+
+    return dist
+
+
+if __name__ == "__main__":
+    adj = [
+        [1, 2],    # 0
+        [0, 3, 4], # 1
+        [0],       # 2
+        [1],       # 3
+        [1],       # 4
+    ]
+    print("BFS Traversal:", bfs_of_graph(adj, 0))
+    print("Shortest Distances:", bfs_shortest_distances(adj, 0))`,
+        },
+      };
+
+      // ---------------- RENDER EXERCISES WITH SVG DRY-RUN PLAYERS ----------------
+      const exerciseDryStep = EXERCISES.map(() => 0);
+
+      function renderExerciseDryRun(idx) {
+        const ex = EXERCISES[idx];
+        const stepIdx = exerciseDryStep[idx];
+        const st = ex.dryRunSteps[stepIdx];
+        const activeSet = new Set([st.active]);
+        const visitedSet = new Set(st.visited);
+        const queueSet = new Set(st.queue);
+
+        const nodeMap = new Map(ex.graph.nodes.map((n) => [n.id, n]));
+        const edgesSvg = ex.graph.edges.map(([u, v]) => {
+          const a = nodeMap.get(u);
+          const b = nodeMap.get(v);
+          return `<line x1="${a.x}" y1="${a.y}" x2="${b.x}" y2="${b.y}" stroke="#475569" stroke-width="2.2" />`;
+        }).join('');
+
+        const nodesSvg = ex.graph.nodes.map((n) => {
+          let fill = '#475569';
+          let stroke = '#94A3B8';
+          let text = '#F8FAFC';
+          if (activeSet.has(n.id)) {
+            fill = '#06B6D4'; stroke = '#A5F3FC'; text = '#082F49';
+          } else if (queueSet.has(n.id)) {
+            fill = '#F59E0B'; stroke = '#FDE68A'; text = '#451A03';
+          } else if (visitedSet.has(n.id)) {
+            fill = '#10B981'; stroke = '#6EE7B7'; text = '#022C22';
+          }
+          return `
+            <circle cx="${n.x}" cy="${n.y}" r="18" fill="${fill}" stroke="${stroke}" stroke-width="2.2" />
+            <text x="${n.x}" y="${n.y + 4.5}" text-anchor="middle" fill="${text}" font-family="JetBrains Mono, monospace" font-size="12" font-weight="700">${n.id}</text>
+          `;
+        }).join('');
+
+        const svgEl = document.getElementById(`ex-svg-${idx}`);
+        if (svgEl) svgEl.innerHTML = edgesSvg + nodesSvg;
+
+        const infoEl = document.getElementById(`ex-dry-info-${idx}`);
+        if (infoEl) {
+          infoEl.innerHTML = `
+            <div class="overflow-x-auto">
+              <table class="w-full text-left font-mono text-xs border-collapse">
+                <thead>
+                  <tr class="border-b border-borderline text-slate-400">
+                    <th class="py-1.5 pr-3">Step</th>
+                    <th class="py-1.5 pr-3">Queue</th>
+                    <th class="py-1.5 pr-3">Visited</th>
+                    <th class="py-1.5 pr-3">Distances / State</th>
+                    <th class="py-1.5">Decision</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr class="text-slate-200">
+                    <td class="py-1.5 pr-3 text-cyan-300">${stepIdx + 1} / ${ex.dryRunSteps.length}</td>
+                    <td class="py-1.5 pr-3 text-amber-300">[${st.queue.join(', ') || '∅'}]</td>
+                    <td class="py-1.5 pr-3 text-emerald-300">[${st.visited.join(', ')}]</td>
+                    <td class="py-1.5 pr-3 text-slate-100">${st.dist}</td>
+                    <td class="py-1.5 text-cyan-200">${st.decision}</td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+            <p class="text-xs sm:text-sm text-slate-200 mt-2">${st.note}</p>
+          `;
+        }
+      }
+
+      function renderExercises() {
+        const grid = document.getElementById('exercisesGrid');
+        grid.innerHTML = '';
+        EXERCISES.forEach((ex, i) => {
+          const card = document.createElement('article');
+          card.className = 'bg-surface border border-borderline rounded-2xl p-5 sm:p-6 flex flex-col gap-3';
+          card.innerHTML = `
+            <div class="flex flex-wrap items-center justify-between gap-2">
+              <h3 class="text-base sm:text-lg font-bold text-white">${ex.title}</h3>
+              <span class="text-xs font-mono px-2.5 py-0.5 rounded bg-cyan-500/15 text-cyan-300 border border-cyan-500/30">${ex.complexity}</span>
+            </div>
+            <p class="text-xs sm:text-sm text-slate-300 leading-relaxed">${ex.summary}</p>
+            <button type="button" data-sol-idx="${i}" class="sol-toggle-btn self-start px-4 py-2 rounded-xl text-xs font-semibold bg-emerald-500/15 hover:bg-emerald-500/25 text-emerald-300 border border-emerald-500/35 transition-colors cursor-pointer">
+              Explore Solution
+            </button>
+            <div id="sol-panel-${i}" class="hidden bg-slatebg/90 border border-borderline rounded-xl p-4 text-xs sm:text-sm text-slate-200 space-y-2.5">
+              <div><strong class="text-cyan-300">Plain-English Idea:</strong> ${ex.idea}</div>
+              <div><strong class="text-amber-300">Step-by-Step Algorithm:</strong> ${ex.steps}</div>
+              <div><strong class="text-emerald-300">Why It Works (Intuition):</strong> ${ex.proof}</div>
+              <div><strong class="text-purple-300">Edge Cases:</strong> ${ex.edgeCases}</div>
+              <div class="bg-surface/80 border border-borderline/80 rounded-xl p-3.5 space-y-3">
+                <div class="flex flex-wrap items-center justify-between gap-2">
+                  <span class="font-mono text-xs font-bold text-amber-300">Interactive Sample Graph Dry Run</span>
+                  <div class="flex items-center gap-1.5">
+                    <button type="button" data-dry-prev="${i}" class="px-2.5 py-1 rounded-lg text-xs font-mono bg-slatebg border border-borderline text-slate-200 hover:border-cyan-400 cursor-pointer">Prev</button>
+                    <button type="button" data-dry-next="${i}" class="px-2.5 py-1 rounded-lg text-xs font-mono bg-slatebg border border-borderline text-slate-200 hover:border-cyan-400 cursor-pointer">Next</button>
+                    <button type="button" data-dry-reset="${i}" class="px-2.5 py-1 rounded-lg text-xs font-mono bg-slatebg border border-borderline text-slate-400 hover:text-white cursor-pointer">Reset</button>
+                  </div>
+                </div>
+                <svg id="ex-svg-${i}" class="w-full h-52 rounded-lg bg-slatebg/70 canvas-grid border border-borderline/60" viewBox="0 0 520 230" preserveAspectRatio="xMidYMid meet"></svg>
+                <div id="ex-dry-info-${i}" class="bg-slatebg/80 border border-borderline/60 rounded-lg p-3"></div>
+              </div>
+            </div>
+          `;
+          grid.appendChild(card);
+          renderExerciseDryRun(i);
+        });
+
+        grid.querySelectorAll('.sol-toggle-btn').forEach((btn) => {
+          btn.addEventListener('click', () => {
+            const idx = Number(btn.dataset.solIdx);
+            const panel = document.getElementById(`sol-panel-${idx}`);
+            const open = panel.classList.contains('hidden');
+            panel.classList.toggle('hidden', !open);
+            btn.textContent = open ? 'Hide Solution' : 'Explore Solution';
+            if (open) renderExerciseDryRun(idx);
+          });
+        });
+
+        grid.querySelectorAll('[data-dry-prev]').forEach((btn) => {
+          btn.addEventListener('click', () => {
+            const idx = Number(btn.dataset.dryPrev);
+            exerciseDryStep[idx] = Math.max(0, exerciseDryStep[idx] - 1);
+            renderExerciseDryRun(idx);
+          });
+        });
+
+        grid.querySelectorAll('[data-dry-next]').forEach((btn) => {
+          btn.addEventListener('click', () => {
+            const idx = Number(btn.dataset.dryNext);
+            exerciseDryStep[idx] = Math.min(EXERCISES[idx].dryRunSteps.length - 1, exerciseDryStep[idx] + 1);
+            renderExerciseDryRun(idx);
+          });
+        });
+
+        grid.querySelectorAll('[data-dry-reset]').forEach((btn) => {
+          btn.addEventListener('click', () => {
+            const idx = Number(btn.dataset.dryReset);
+            exerciseDryStep[idx] = 0;
+            renderExerciseDryRun(idx);
+          });
+        });
+      }
+
+      // ---------------- CODE TAB SWITCHER & COPY ----------------
+      let currentCodeLang = 'c';
+      function renderCodeTab() {
+        const spec = CODE_SNIPPETS[currentCodeLang];
+        document.getElementById('codeTitle').textContent = spec.title;
+        document.getElementById('codeSubtitle').textContent = spec.subtitle;
+        document.getElementById('codeBlockContent').textContent = spec.content;
+        document.querySelectorAll('.code-lang-btn').forEach((btn) => {
+          const active = btn.dataset.codeLang === currentCodeLang;
+          btn.className = active
+            ? 'code-lang-btn px-4 py-2 rounded-lg text-xs font-mono font-bold bg-cyan-500/20 text-cyan-300 border border-cyan-500/40 cursor-pointer'
+            : 'code-lang-btn px-4 py-2 rounded-lg text-xs font-mono font-bold text-slate-300 hover:text-white border border-transparent cursor-pointer';
+        });
+      }
+      document.querySelectorAll('.code-lang-btn').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          currentCodeLang = btn.dataset.codeLang;
+          renderCodeTab();
+        });
+      });
+      document.getElementById('copyCodeBtn').addEventListener('click', () => {
+        const text = CODE_SNIPPETS[currentCodeLang].content;
+        const ta = document.createElement('textarea');
+        ta.value = text;
+        document.body.appendChild(ta);
+        ta.select();
+        try { document.execCommand('copy'); } catch (_) {}
+        document.body.removeChild(ta);
+        const status = document.getElementById('copyCodeStatus');
+        status.classList.remove('hidden');
+        setTimeout(() => status.classList.add('hidden'), 1800);
+      });
+
+      // ---------------- QUIZ STATE & RENDER ----------------
+      const selectedOption = {};
+      const submittedQuestions = {};
+
+      function updateQuizSummary() {
+        const attempted = Object.keys(submittedQuestions).length;
+        let correct = 0;
+        let incorrect = 0;
+        Object.values(submittedQuestions).forEach((ok) => { if (ok) correct++; else incorrect++; });
+        document.getElementById('quizAttemptedCount').textContent = `${attempted} / ${QUIZ_QUESTIONS.length}`;
+        document.getElementById('quizCorrectCount').textContent = String(correct);
+        document.getElementById('quizIncorrectCount').textContent = String(incorrect);
+        document.getElementById('quizRemainingCount').textContent = String(QUIZ_QUESTIONS.length - attempted);
+      }
+
+      function renderQuiz() {
+        const container = document.getElementById('quizQuestionsContainer');
+        container.innerHTML = '';
+
+        QUIZ_QUESTIONS.forEach((item, qIdx) => {
+          const isSubmitted = submittedQuestions[qIdx] !== undefined;
+          const isCorrect = submittedQuestions[qIdx] === true;
+          const chosen = selectedOption[qIdx];
+
+          const optionsHtml = item.options.map((opt, oIdx) => {
+            let cls = 'border-borderline bg-slatebg/75 text-slate-200 hover:border-cyan-500/50';
+            if (isSubmitted) {
+              if (oIdx === item.ans) cls = 'border-emerald-400 bg-emerald-500/20 text-emerald-200 font-semibold';
+              else if (oIdx === chosen) cls = 'border-rose-400 bg-rose-500/20 text-rose-200';
+            } else if (oIdx === chosen) {
+              cls = 'border-activecyan bg-cyan-500/15 text-cyan-200 font-semibold';
+            }
+            return `
+              <button type="button" data-q="${qIdx}" data-o="${oIdx}" class="quiz-opt w-full text-left px-3.5 py-2.5 rounded-xl border text-xs sm:text-sm transition-colors cursor-pointer ${cls}">
+                <span class="font-mono mr-2 text-slate-400">${String.fromCharCode(65 + oIdx)}.</span>${opt}
+              </button>
+            `;
+          }).join('');
+
+          const feedbackHtml = isSubmitted ? `
+            <div class="text-xs sm:text-sm rounded-xl p-3.5 border ${
+              isCorrect
+                ? 'bg-emerald-500/10 border-emerald-500/40 text-emerald-200'
+                : 'bg-rose-500/10 border-rose-500/40 text-rose-200'
+            }">
+              <div class="font-bold mb-1">${isCorrect ? 'Correct' : 'Incorrect'} — Correct Answer: ${String.fromCharCode(65 + item.ans)}. ${item.options[item.ans]}</div>
+              <div class="text-xs opacity-95">${item.exp}</div>
+            </div>
+          ` : '';
+
+          const card = document.createElement('article');
+          card.className = 'bg-surface border border-borderline rounded-2xl p-5 space-y-3.5';
+          card.innerHTML = `
+            <p class="text-sm sm:text-base font-semibold text-white">${item.q}</p>
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">${optionsHtml}</div>
+            <div class="flex flex-wrap items-center justify-between gap-3">
+              <span id="q-err-${qIdx}" class="text-xs text-amber-300"></span>
+              <button type="button" data-submit-q="${qIdx}" ${isSubmitted ? 'disabled' : ''} class="quiz-submit-btn px-4 py-2 rounded-xl text-xs font-bold bg-activecyan hover:bg-cyan-400 text-slate-950 disabled:opacity-45 disabled:cursor-not-allowed transition-colors cursor-pointer">
+                ${isSubmitted ? 'Submitted' : 'Submit Answer'}
+              </button>
+            </div>
+            ${feedbackHtml}
+          `;
+          container.appendChild(card);
+        });
+
+        container.querySelectorAll('.quiz-opt').forEach((btn) => {
+          btn.addEventListener('click', () => {
+            const q = Number(btn.dataset.q);
+            if (submittedQuestions[q] !== undefined) return;
+            selectedOption[q] = Number(btn.dataset.o);
+            renderQuiz();
+          });
+        });
+
+        container.querySelectorAll('.quiz-submit-btn').forEach((btn) => {
+          btn.addEventListener('click', () => {
+            const q = Number(btn.dataset.submitQ);
+            if (submittedQuestions[q] !== undefined) return;
+            if (selectedOption[q] === undefined) {
+              document.getElementById(`q-err-${q}`).textContent = 'Please select an option before submitting.';
+              return;
+            }
+            submittedQuestions[q] = selectedOption[q] === QUIZ_QUESTIONS[q].ans;
+            updateQuizSummary();
+            renderQuiz();
+          });
+        });
+      }
+
+      document.getElementById('resetQuizBtn').addEventListener('click', () => {
+        Object.keys(selectedOption).forEach((k) => delete selectedOption[k]);
+        Object.keys(submittedQuestions).forEach((k) => delete submittedQuestions[k]);
+        updateQuizSummary();
+        renderQuiz();
+      });
+
+      // ---------------- VISUALIZER ENGINE ----------------
+      const NODE_RADIUS = 24;
+      const HIT_RADIUS = 28;
+      const SVG_WIDTH = 800;
+      const SVG_HEIGHT = 500;
+      const SPEED_MS = { 1: 1800, 2: 1200, 3: 800, 4: 450, 5: 220 };
+      const SPEED_TEXT = { 1: '0.4×', 2: '0.7×', 3: '1.0×', 4: '1.8×', 5: '3.6×' };
+
+      const PSEUDOCODE = [
+        { line: 0, text: 'Q ← ∅; visited ← ∅; d[*] ← ∞; π[*] ← NIL' },
+        { line: 1, text: 'visited.add(s); d[s] ← 0; Q.enqueue(s)' },
+        { line: 2, text: 'while Q ≠ ∅:' },
+        { line: 3, text: '    u ← Q.dequeue()' },
+        { line: 4, text: '    for each v ∈ Adj[u]:' },
+        { line: 5, text: '        if v ∉ visited:' },
+        { line: 6, text: '            visited.add(v); d[v] ← d[u]+1; π[v] ← u; Q.enqueue(v)' },
+        { line: 7, text: 'return (d, π, visited)' },
+      ];
+
+      const PRESETS = {
+        sample: {
+          nodes: [
+            { id: 'A', x: 140, y: 245 }, { id: 'B', x: 290, y: 120 }, { id: 'C', x: 290, y: 370 },
+            { id: 'D', x: 470, y: 120 }, { id: 'E', x: 470, y: 255 }, { id: 'F', x: 470, y: 390 },
+            { id: 'G', x: 650, y: 255 },
+          ],
+          edges: [
+            { from: 'A', to: 'B', type: 'straight' }, { from: 'A', to: 'C', type: 'straight' },
+            { from: 'B', to: 'D', type: 'straight' }, { from: 'B', to: 'E', type: 'straight' },
+            { from: 'C', to: 'E', type: 'straight' }, { from: 'C', to: 'F', type: 'straight' },
+            { from: 'D', to: 'G', type: 'straight' }, { from: 'E', to: 'G', type: 'straight' },
+            { from: 'F', to: 'G', type: 'straight' },
+          ],
+          start: 'A',
+        },
+        tree: {
+          nodes: [
+            { id: 'A', x: 400, y: 75 }, { id: 'B', x: 220, y: 195 }, { id: 'C', x: 580, y: 195 },
+            { id: 'D', x: 130, y: 345 }, { id: 'E', x: 310, y: 345 }, { id: 'F', x: 490, y: 345 },
+            { id: 'G', x: 670, y: 345 },
+          ],
+          edges: [
+            { from: 'A', to: 'B', type: 'straight' }, { from: 'A', to: 'C', type: 'straight' },
+            { from: 'B', to: 'D', type: 'straight' }, { from: 'B', to: 'E', type: 'straight' },
+            { from: 'C', to: 'F', type: 'straight' }, { from: 'C', to: 'G', type: 'straight' },
+          ],
+          start: 'A',
+        },
+        mesh: {
+          nodes: [
+            { id: 'A', x: 200, y: 125 }, { id: 'B', x: 400, y: 125 }, { id: 'C', x: 600, y: 125 },
+            { id: 'D', x: 200, y: 365 }, { id: 'E', x: 400, y: 365 }, { id: 'F', x: 600, y: 365 },
+          ],
+          edges: [
+            { from: 'A', to: 'B', type: 'straight' }, { from: 'B', to: 'C', type: 'straight' },
+            { from: 'D', to: 'E', type: 'straight' }, { from: 'E', to: 'F', type: 'straight' },
+            { from: 'A', to: 'D', type: 'straight' }, { from: 'B', to: 'E', type: 'straight' },
+            { from: 'C', to: 'F', type: 'straight' }, { from: 'A', to: 'E', type: 'straight' },
+            { from: 'B', to: 'F', type: 'straight' },
+          ],
+          start: 'A',
+        },
+        clear: { nodes: [], edges: [], start: '' },
+      };
+
+      let nodes = [], edges = [], directed = false, startNodeId = '';
+      let steps = [], currentStepIdx = 0, isPlaying = false, playTimer = null;
+      let predictMode = false, awaitingPrediction = false, pendingNextStepIdx = null, expectedPredictNode = null;
+      let wrongFlashNode = null, correctFlashNode = null, placementMode = false, edgeStyle = 'straight';
+      let draggingNodeId = null, isDrawingEdge = false, drawStartNodeId = null, drawPoints = [];
+
+      const panels = {
+        theory: document.getElementById('theoryPanel'),
+        applications: document.getElementById('applicationsPanel'),
+        visualizer: document.getElementById('visualizerPanel'),
+        code: document.getElementById('codePanel'),
+        quiz: document.getElementById('quizPanel'),
+      };
+      const tabButtons = {
+        theory: document.getElementById('tabTheoryBtn'),
+        applications: document.getElementById('tabApplicationsBtn'),
+        visualizer: document.getElementById('tabVisualizerBtn'),
+        code: document.getElementById('tabCodeBtn'),
+        quiz: document.getElementById('tabQuizBtn'),
+      };
+
+      const headerVisualizerControls = document.getElementById('headerVisualizerControls');
+      const playbackBar = document.getElementById('playbackBar');
+      const siteFooter = document.getElementById('siteFooter');
+      const svg = document.getElementById('graphSvg');
+      const edgesLayer = document.getElementById('edgesLayer');
+      const previewEdgeLayer = document.getElementById('previewEdgeLayer');
+      const nodesLayer = document.getElementById('nodesLayer');
+      const pseudocodeContainer = document.getElementById('pseudocodeContainer');
+      const queueContainer = document.getElementById('queueContainer');
+      const visitedContainer = document.getElementById('visitedContainer');
+      const visitedCount = document.getElementById('visitedCount');
+      const stepExplanation = document.getElementById('stepExplanation');
+      const stepCounter = document.getElementById('stepCounter');
+      const customVertexInput = document.getElementById('customVertexInput');
+      const addVertexBtn = document.getElementById('addVertexBtn');
+      const deleteVertexSelect = document.getElementById('deleteVertexSelect');
+      const startNodeSelect = document.getElementById('startNodeSelect');
+      const edgeFromSelect = document.getElementById('edgeFromSelect');
+      const edgeToSelect = document.getElementById('edgeToSelect');
+      const directedToggle = document.getElementById('directedToggle');
+      const toolbarFeedback = document.getElementById('toolbarFeedback');
+      const modeBanner = document.getElementById('modeBanner');
+      const modeBannerText = document.getElementById('modeBannerText');
+      const exitModeBtn = document.getElementById('exitModeBtn');
+      const predictToggle = document.getElementById('predictToggle');
+      const predictBanner = document.getElementById('predictBanner');
+      const predictPromptText = document.getElementById('predictPromptText');
+      const predictResultBadge = document.getElementById('predictResultBadge');
+      const playPauseBtn = document.getElementById('playPauseBtn');
+      const playIcon = document.getElementById('playIcon');
+      const pauseIcon = document.getElementById('pauseIcon');
+      const playPauseLabel = document.getElementById('playPauseLabel');
+      const stepBackBtn = document.getElementById('stepBackBtn');
+      const stepForwardBtn = document.getElementById('stepForwardBtn');
+      const resetBtn = document.getElementById('resetBtn');
+      const speedSlider = document.getElementById('speedSlider');
+      const speedLabel = document.getElementById('speedLabel');
+      const bfsTreeStatusBadge = document.getElementById('bfsTreeStatusBadge');
+      const treeStatRoot = document.getElementById('treeStatRoot');
+      const treeStatReachable = document.getElementById('treeStatReachable');
+      const treeStatEdges = document.getElementById('treeStatEdges');
+      const treeStatDepth = document.getElementById('treeStatDepth');
+      const bfsTreeEmptyState = document.getElementById('bfsTreeEmptyState');
+      const bfsTreeEmptyText = document.getElementById('bfsTreeEmptyText');
+      const bfsTreeSvg = document.getElementById('bfsTreeSvg');
+      const bfsTreeGuidesLayer = document.getElementById('bfsTreeGuidesLayer');
+      const bfsTreeEdgesLayer = document.getElementById('bfsTreeEdgesLayer');
+      const bfsTreeNodesLayer = document.getElementById('bfsTreeNodesLayer');
+      const treeQueryFromSelect = document.getElementById('treeQueryFromSelect');
+      const treeQueryToSelect = document.getElementById('treeQueryToSelect');
+      const treeQueryDistance = document.getElementById('treeQueryDistance');
+      const treeQueryPath = document.getElementById('treeQueryPath');
+      const treeQueryNote = document.getElementById('treeQueryNote');
+
+      function switchTab(tabName) {
+        const isVisualizer = tabName === 'visualizer';
+        Object.entries(panels).forEach(([k, el]) => {
+          if (el) el.classList.toggle('hidden', k !== tabName);
+        });
+        headerVisualizerControls.classList.toggle('hidden', !isVisualizer);
+        headerVisualizerControls.classList.toggle('flex', isVisualizer);
+        playbackBar.classList.toggle('hidden', !isVisualizer);
+        siteFooter.classList.toggle('pb-24', isVisualizer);
+        Object.entries(tabButtons).forEach(([k, btn]) => {
+          btn.className = k === tabName
+            ? 'tab-btn px-4 py-2.5 text-xs sm:text-sm font-semibold text-cyan-300 border-b-2 border-activecyan transition-colors whitespace-nowrap cursor-pointer'
+            : 'tab-btn px-4 py-2.5 text-xs sm:text-sm font-semibold text-slate-400 hover:text-slate-200 border-b-2 border-transparent transition-colors whitespace-nowrap cursor-pointer';
+        });
+        if (!isVisualizer) { stopPlaying(); exitInteractiveModes(); }
+        else renderAll();
+      }
+
+      Object.entries(tabButtons).forEach(([k, btn]) => btn.addEventListener('click', () => switchTab(k)));
+      document.querySelectorAll('[data-launch-visualizer]').forEach((btn) => btn.addEventListener('click', () => { switchTab('visualizer'); window.scrollTo({ top: 0, behavior: 'smooth' }); }));
+
+      function showFeedback(msg, isErr = false) {
+        toolbarFeedback.textContent = msg;
+        toolbarFeedback.className = `text-xs font-medium ml-auto ${isErr ? 'text-rose-400' : 'text-cyan-300'}`;
+        clearTimeout(showFeedback._t);
+        showFeedback._t = setTimeout(() => { toolbarFeedback.textContent = ''; }, 2600);
+      }
+
+      function getNextVertexId() {
+        const used = new Set(nodes.map((n) => n.id));
+        for (const ch of 'ABCDEFGHIJKLMNOPQRSTUVWXYZ') if (!used.has(ch)) return ch;
+        let i = 1; while (used.has(`N${i}`)) i++; return `N${i}`;
+      }
+      function edgeKey(u, v) { return directed ? `${u}->${v}` : [u, v].sort().join('--'); }
+      function getNeighbors(id) {
+        const res = [];
+        for (const e of edges) { if (e.from === id) res.push(e.to); else if (!directed && e.to === id) res.push(e.from); }
+        return [...new Set(res)].sort();
+      }
+      function getSvgPoint(e) {
+        const rect = svg.getBoundingClientRect();
+        const cx = e.touches ? e.touches[0].clientX : e.clientX;
+        const cy = e.touches ? e.touches[0].clientY : e.clientY;
+        return {
+          x: Math.max(NODE_RADIUS + 8, Math.min(SVG_WIDTH - NODE_RADIUS - 8, ((cx - rect.left) / rect.width) * SVG_WIDTH)),
+          y: Math.max(NODE_RADIUS + 14, Math.min(SVG_HEIGHT - NODE_RADIUS - 8, ((cy - rect.top) / rect.height) * SVG_HEIGHT)),
+        };
+      }
+      function findNearestNode(x, y, maxDist = HIT_RADIUS) {
+        let best = null, bestDist = maxDist;
+        for (const n of nodes) { const d = Math.hypot(n.x - x, n.y - y); if (d <= bestDist) { bestDist = d; best = n; } }
+        return best;
+      }
+      function buildQuadraticCurvePath(a, b, offset = 42) {
+        const mx = (a.x + b.x) / 2, my = (a.y + b.y) / 2, dx = b.x - a.x, dy = b.y - a.y, len = Math.hypot(dx, dy) || 1;
+        return `M ${a.x} ${a.y} Q ${mx + (-dy / len) * offset} ${my + (dx / len) * offset} ${b.x} ${b.y}`;
+      }
+      function buildSmoothPathFromPoints(pts) {
+        if (!pts || pts.length < 2) return '';
+        let d = `M ${pts[0].x.toFixed(1)} ${pts[0].y.toFixed(1)}`;
+        for (let i = 1; i < pts.length - 1; i++) d += ` Q ${pts[i].x.toFixed(1)} ${pts[i].y.toFixed(1)} ${((pts[i].x + pts[i + 1].x) / 2).toFixed(1)} ${((pts[i].y + pts[i + 1].y) / 2).toFixed(1)}`;
+        return d + ` L ${pts[pts.length - 1].x.toFixed(1)} ${pts[pts.length - 1].y.toFixed(1)}`;
+      }
+      function updateModeUI() {
+        const isManual = edgeStyle === 'manual';
+        svg.classList.toggle('cursor-crosshair', placementMode || isManual);
+        modeBanner.classList.toggle('hidden', !(placementMode || isManual));
+        modeBannerText.textContent = placementMode ? 'Click/tap canvas to place vertex (Esc to cancel)' : 'Manual Draw: Drag from one vertex to another';
+        document.querySelectorAll('.edge-style-btn').forEach((btn) => {
+          const active = btn.dataset.edgeStyle === edgeStyle;
+          btn.className = active
+            ? 'edge-style-btn px-2.5 py-1 rounded-lg text-[11px] font-semibold bg-cyan-500/20 text-cyan-300 border border-cyan-500/40'
+            : 'edge-style-btn px-2.5 py-1 rounded-lg text-[11px] font-semibold text-slate-400 hover:text-slate-200 border border-transparent';
+        });
+      }
+      function exitInteractiveModes() { placementMode = false; if (edgeStyle === 'manual') edgeStyle = 'straight'; isDrawingEdge = false; drawStartNodeId = null; drawPoints = []; draggingNodeId = null; previewEdgeLayer.innerHTML = ''; updateModeUI(); }
+      function renderPseudocodeBase() {
+        pseudocodeContainer.innerHTML = PSEUDOCODE.map((item) => `<div id="code-line-${item.line}" class="px-3 py-0.5 rounded-lg border-l-2 border-transparent text-slate-300 whitespace-pre">${item.text}</div>`).join('');
+      }
+      function generateBFSSteps() {
+        steps = [];
+        if (!nodes.length || !startNodeId || !nodes.some((n) => n.id === startNodeId)) {
+          steps.push({ line: 0, queue: [], visitedOrder: [], inQueue: [], activeNode: null, visitedSet: [], activeEdge: null, visitedEdges: [], parents: {}, distances: {}, treeEdges: [], predictTarget: null, predictPrompt: null, explanation: 'Add nodes/edges or pick a preset.' });
+          currentStepIdx = 0; return;
+        }
+        const queue = [], visitedSet = new Set(), visitedOrder = [], visitedEdges = new Set(), parents = {}, distances = {}, treeEdges = [];
+        const snap = (o) => steps.push({ line: o.line, queue: [...queue], visitedOrder: [...visitedOrder], inQueue: [...queue], activeNode: o.activeNode ?? null, visitedSet: [...visitedSet], activeEdge: o.activeEdge ?? null, visitedEdges: [...visitedEdges], parents: { ...parents }, distances: { ...distances }, treeEdges: treeEdges.map((t) => ({ ...t })), predictTarget: o.predictTarget ?? null, predictPrompt: o.predictPrompt ?? null, explanation: o.explanation });
+        snap({ line: 0, explanation: `Initialize Q = ∅, visited = ∅, source s = ${startNodeId}.` });
+        visitedSet.add(startNodeId); parents[startNodeId] = null; distances[startNodeId] = 0; queue.push(startNodeId);
+        snap({ line: 1, explanation: `Mark ${startNodeId} discovered (d = 0) and enqueue.` });
+        while (queue.length > 0) {
+          const peek = queue[0];
+          snap({ line: 2, explanation: `Queue non-empty: [${queue.join(', ')}].` });
+          const u = queue.shift(); visitedOrder.push(u);
+          snap({ line: 3, activeNode: u, predictTarget: peek, predictPrompt: 'Predict: Which node is dequeued next?', explanation: `Dequeue u = ${u} (d = ${distances[u]}).` });
+          for (const v of getNeighbors(u)) {
+            const ek = edgeKey(u, v);
+            snap({ line: 4, activeNode: u, activeEdge: ek, explanation: `Scan edge (${u}, ${v}).` });
+            if (!visitedSet.has(v)) {
+              visitedSet.add(v); parents[v] = u; distances[v] = distances[u] + 1; treeEdges.push({ from: u, to: v }); queue.push(v); visitedEdges.add(ek);
+              snap({ line: 6, activeNode: u, activeEdge: ek, predictTarget: v, predictPrompt: `Predict: Which unvisited neighbor of ${u} is enqueued?`, explanation: `Discover v = ${v} (d = ${distances[v]}, π = ${u}) and enqueue.` });
+            } else snap({ line: 5, activeNode: u, activeEdge: ek, explanation: `${v} already visited; skip.` });
+          }
+        }
+        snap({ line: 7, explanation: `BFS complete. Order: [${visitedOrder.join(' → ')}].` });
+        currentStepIdx = 0;
+      }
+      function syncDropdowns() {
+        const ids = nodes.map((n) => n.id).sort();
+        const fill = (sel, pref) => {
+          const prev = pref ?? sel.value; sel.innerHTML = '';
+          if (!ids.length) { sel.innerHTML = '<option value="">—</option>'; return; }
+          ids.forEach((id) => { const o = document.createElement('option'); o.value = id; o.textContent = id; sel.appendChild(o); });
+          sel.value = ids.includes(prev) ? prev : ids[0];
+        };
+        fill(deleteVertexSelect); fill(startNodeSelect, startNodeId);
+        startNodeId = ids.includes(startNodeSelect.value) ? startNodeSelect.value : (ids[0] || '');
+        fill(edgeFromSelect, ids[0]); fill(edgeToSelect, ids[1] || ids[0]);
+        fill(treeQueryFromSelect, startNodeId || ids[0]);
+        fill(treeQueryToSelect, ids.find((id) => id !== (startNodeId || ids[0])) || ids[0]);
+      }
+      function computeTreeQuery(parents, distances) {
+        const u = treeQueryFromSelect.value;
+        const v = treeQueryToSelect.value;
+        if (!u || !v || distances[u] === undefined || distances[v] === undefined) {
+          return { path: [], edgeKeys: new Set(), nodeSet: new Set(), distanceText: '∞', text: 'One or both vertices are not yet reachable in the current BFS tree.', note: '' };
+        }
+        if (u === v) {
+          return { path: [u], edgeKeys: new Set(), nodeSet: new Set([u]), distanceText: '0', text: u, note: 'Same vertex (0 edges).' };
+        }
+
+        // Build undirected adjacency list on the BFS tree G_π to answer any (u, v) pair
+        const adj = new Map();
+        Object.keys(parents).forEach((id) => {
+          const p = parents[id];
+          if (p !== null && p !== undefined) {
+            if (!adj.has(id)) adj.set(id, []);
+            if (!adj.has(p)) adj.set(p, []);
+            adj.get(id).push(p);
+            adj.get(p).push(id);
+          }
+        });
+
+        const q = [u];
+        const prev = new Map([[u, null]]);
+        while (q.length) {
+          const cur = q.shift();
+          if (cur === v) break;
+          for (const nxt of (adj.get(cur) || [])) {
+            if (!prev.has(nxt)) {
+              prev.set(nxt, cur);
+              q.push(nxt);
+            }
+          }
+        }
+
+        if (!prev.has(v)) {
+          return { path: [], edgeKeys: new Set(), nodeSet: new Set(), distanceText: '∞', text: `No path between ${u} and ${v} in G_π.`, note: 'Disconnected components.' };
+        }
+
+        const path = [];
+        for (let cur = v; cur !== null; cur = prev.get(cur)) path.push(cur);
+        path.reverse();
+
+        const edgeKeys = new Set();
+        for (let i = 0; i < path.length - 1; i++) {
+          edgeKeys.add(`${path[i]}->${path[i + 1]}`);
+          edgeKeys.add(`${path[i + 1]}->${path[i]}`);
+        }
+
+        const hops = path.length - 1;
+        const isRootedExact = u === startNodeId;
+        return {
+          path,
+          edgeKeys,
+          nodeSet: new Set(path),
+          distanceText: String(hops),
+          text: path.join(' → '),
+          note: isRootedExact
+            ? `Matches δ(${u}, ${v}) = ${distances[v]} for unweighted / unit-weight (w = 1) graphs.`
+            : `Computed via tree path in G_π (exact when both lie in the same BFS tree; for arbitrary pairs, verify if a cross edge exists).`,
+        };
+      }
+
+      function renderBFSTree() {
+        const step = steps[currentStepIdx], distances = step?.distances || {}, parents = step?.parents || {}, treeEdges = step?.treeEdges || [], ids = Object.keys(distances);
+        const inQ = new Set(step?.inQueue || []);
+        treeStatRoot.textContent = startNodeId || '—';
+        const query = computeTreeQuery(parents, distances);
+        treeQueryDistance.textContent = query.distanceText;
+        treeQueryPath.textContent = query.text;
+        treeQueryNote.textContent = query.note;
+
+        if (!step || !ids.length) { bfsTreeEmptyState.classList.remove('hidden'); bfsTreeSvg.classList.add('hidden'); treeStatReachable.textContent = '0'; treeStatEdges.textContent = '0'; treeStatDepth.textContent = '0'; return; }
+        bfsTreeEmptyState.classList.add('hidden'); bfsTreeSvg.classList.remove('hidden');
+        const levels = new Map(); let maxD = 0;
+        ids.forEach((id) => { const d = distances[id]; maxD = Math.max(maxD, d); if (!levels.has(d)) levels.set(d, []); levels.get(d).push(id); });
+        const vbW = 760, gap = Math.max(76, Math.min(96, 220 / Math.max(1, maxD))), vbH = Math.max(240, 96 + maxD * gap);
+        bfsTreeSvg.setAttribute('viewBox', `0 0 ${vbW} ${vbH}`);
+        const pos = new Map();
+        for (let d = 0; d <= maxD; d++) (levels.get(d) || []).sort().forEach((id, i, arr) => pos.set(id, { x: 96 + ((vbW - 140) / (arr.length + 1)) * (i + 1), y: 48 + d * gap }));
+        treeStatReachable.textContent = `${ids.length} / ${nodes.length}`; treeStatEdges.textContent = `${treeEdges.length}`; treeStatDepth.textContent = `${maxD}`;
+        bfsTreeStatusBadge.textContent = currentStepIdx === steps.length - 1 ? 'BFS Tree Complete' : `Step ${currentStepIdx + 1}/${steps.length}`;
+        bfsTreeGuidesLayer.innerHTML = ''; bfsTreeEdgesLayer.innerHTML = ''; bfsTreeNodesLayer.innerHTML = '';
+
+        // Explicit horizontal distance level lines & labels
+        for (let d = 0; d <= maxD; d++) {
+          const y = 48 + d * gap;
+          const guide = document.createElementNS('http://www.w3.org/2000/svg', 'line');
+          guide.setAttribute('x1', 74); guide.setAttribute('y1', y); guide.setAttribute('x2', vbW - 16); guide.setAttribute('y2', y);
+          guide.setAttribute('stroke', '#334155'); guide.setAttribute('stroke-width', '1'); guide.setAttribute('stroke-dasharray', '4 6'); guide.setAttribute('opacity', '0.6');
+          bfsTreeGuidesLayer.appendChild(guide);
+
+          const lvl = document.createElementNS('http://www.w3.org/2000/svg', 'text');
+          lvl.setAttribute('x', 14); lvl.setAttribute('y', y + 4);
+          lvl.setAttribute('fill', d === 0 ? '#22D3EE' : '#94A3B8');
+          lvl.setAttribute('font-family', 'JetBrains Mono, monospace'); lvl.setAttribute('font-size', '11'); lvl.setAttribute('font-weight', '700');
+          lvl.textContent = `Level ${d} (d=${d})`;
+          bfsTreeGuidesLayer.appendChild(lvl);
+        }
+
+        treeEdges.forEach((te) => {
+          const p = pos.get(te.from), c = pos.get(te.to); if (!p || !c) return;
+          const isPathEdge = query.edgeKeys.has(`${te.from}->${te.to}`) || query.edgeKeys.has(`${te.to}->${te.from}`);
+          const path = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+          path.setAttribute('d', `M ${p.x} ${p.y} C ${p.x} ${(p.y + c.y) / 2}, ${c.x} ${(p.y + c.y) / 2}, ${c.x} ${c.y}`);
+          path.setAttribute('fill', 'none');
+          path.setAttribute('stroke', isPathEdge ? '#06B6D4' : '#10B981');
+          path.setAttribute('stroke-width', isPathEdge ? '3.6' : '2.2');
+          path.setAttribute('marker-end', isPathEdge ? 'url(#tree-arrow-path)' : 'url(#tree-arrow)');
+          bfsTreeEdgesLayer.appendChild(path);
+        });
+        ids.forEach((id) => {
+          const p = pos.get(id); if (!p) return;
+          const isPathNode = query.nodeSet.has(id);
+          const g = document.createElementNS('http://www.w3.org/2000/svg', 'g');
+          const c = document.createElementNS('http://www.w3.org/2000/svg', 'circle');
+          c.setAttribute('cx', p.x); c.setAttribute('cy', p.y); c.setAttribute('r', 20);
+          c.setAttribute('fill', step.activeNode === id ? '#06B6D4' : isPathNode ? '#22D3EE' : inQ.has(id) ? '#F59E0B' : '#10B981');
+          c.setAttribute('stroke', isPathNode ? '#FFFFFF' : '#E2E8F0'); c.setAttribute('stroke-width', isPathNode ? '3' : '2'); g.appendChild(c);
+          const t = document.createElementNS('http://www.w3.org/2000/svg', 'text');
+          t.setAttribute('x', p.x); t.setAttribute('y', p.y + 4.5); t.setAttribute('text-anchor', 'middle'); t.setAttribute('fill', '#0F172A');
+          t.setAttribute('font-family', 'JetBrains Mono, monospace'); t.setAttribute('font-size', '13'); t.setAttribute('font-weight', '700'); t.textContent = id; g.appendChild(t); bfsTreeNodesLayer.appendChild(g);
+        });
+      }
+
+      function renderGraph() {
+        const step = steps[currentStepIdx] || {
+          activeNode: null,
+          inQueue: [],
+          visitedSet: [],
+          activeEdge: null,
+          visitedEdges: [],
+        };
+
+        const inQueueSet = new Set(step.inQueue || []);
+        const visitedSet = new Set(step.visitedSet || []);
+        const visitedEdgeSet = new Set(step.visitedEdges || []);
+        const nodeMap = new Map(nodes.map((n) => [n.id, n]));
+
+        edgesLayer.innerHTML = '';
+        edges.forEach((e) => {
+          const a = nodeMap.get(e.from);
+          const b = nodeMap.get(e.to);
+          if (!a || !b) return;
+
+          const ek = edgeKey(e.from, e.to);
+          const isActive = step.activeEdge === ek;
+          const isVisited = visitedEdgeSet.has(ek);
+          const edgeType = e.type || 'straight';
+
+          let el;
+          if (edgeType === 'manual' && Array.isArray(e.points) && e.points.length >= 2) {
+            el = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+            el.setAttribute('d', buildSmoothPathFromPoints(e.points));
+            el.setAttribute('fill', 'none');
+            el.setAttribute('stroke-linecap', 'round');
+            el.setAttribute('stroke-linejoin', 'round');
+          } else if (edgeType === 'curved') {
+            el = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+            el.setAttribute('d', buildQuadraticCurvePath(a, b, e.curveOffset ?? 42));
+            el.setAttribute('fill', 'none');
+            el.setAttribute('stroke-linecap', 'round');
+          } else {
+            el = document.createElementNS('http://www.w3.org/2000/svg', 'line');
+            el.setAttribute('x1', a.x);
+            el.setAttribute('y1', a.y);
+            el.setAttribute('x2', b.x);
+            el.setAttribute('y2', b.y);
+          }
+
+          el.classList.add('edge-line');
+          if (isActive) {
+            el.setAttribute('stroke', '#06B6D4');
+            el.setAttribute('stroke-width', '4');
+            el.classList.add('glow-cyan');
+            if (directed) el.setAttribute('marker-end', 'url(#arrow-active)');
+          } else if (isVisited) {
+            el.setAttribute('stroke', '#10B981');
+            el.setAttribute('stroke-width', '2.8');
+            el.setAttribute('opacity', '0.85');
+            if (directed) el.setAttribute('marker-end', 'url(#arrow-visited)');
+          } else {
+            el.setAttribute('stroke', '#475569');
+            el.setAttribute('stroke-width', '2.2');
+            el.setAttribute('opacity', '0.75');
+            if (directed) el.setAttribute('marker-end', 'url(#arrow-default)');
+          }
+          edgesLayer.appendChild(el);
+        });
+
+        nodesLayer.innerHTML = '';
+        nodes.forEach((n) => {
+          const g = document.createElementNS('http://www.w3.org/2000/svg', 'g');
+          g.classList.add('node-group');
+          g.dataset.id = n.id;
+
+          let fill = '#475569';
+          let stroke = '#94A3B8';
+          let glowClass = '';
+          let textColor = '#F8FAFC';
+
+          if (wrongFlashNode === n.id) {
+            fill = '#EF4444'; stroke = '#FCA5A5'; glowClass = 'glow-red';
+          } else if (correctFlashNode === n.id) {
+            fill = '#10B981'; stroke = '#6EE7B7'; glowClass = 'glow-emerald';
+          } else if (step.activeNode === n.id) {
+            fill = '#06B6D4'; stroke = '#A5F3FC'; glowClass = 'glow-cyan'; textColor = '#082F49';
+          } else if (inQueueSet.has(n.id)) {
+            fill = '#F59E0B'; stroke = '#FDE68A'; glowClass = 'glow-amber'; textColor = '#451A03';
+          } else if (visitedSet.has(n.id)) {
+            fill = '#10B981'; stroke = '#6EE7B7'; glowClass = 'glow-emerald'; textColor = '#022C22';
+          }
+
+          if (awaitingPrediction) {
+            const ring = document.createElementNS('http://www.w3.org/2000/svg', 'circle');
+            ring.setAttribute('cx', n.x); ring.setAttribute('cy', n.y); ring.setAttribute('r', NODE_RADIUS + 4);
+            ring.setAttribute('fill', 'none'); ring.setAttribute('stroke', '#F59E0B'); ring.setAttribute('stroke-width', '2');
+            ring.classList.add('predict-target-ring');
+            g.appendChild(ring);
+          }
+
+          const circle = document.createElementNS('http://www.w3.org/2000/svg', 'circle');
+          circle.setAttribute('cx', n.x); circle.setAttribute('cy', n.y); circle.setAttribute('r', NODE_RADIUS);
+          circle.setAttribute('fill', fill); circle.setAttribute('stroke', stroke);
+          circle.setAttribute('stroke-width', n.id === startNodeId ? '3.5' : '2');
+          circle.classList.add('node-circle');
+          if (glowClass) circle.classList.add(glowClass);
+          if (awaitingPrediction) circle.style.cursor = 'pointer';
+
+          const text = document.createElementNS('http://www.w3.org/2000/svg', 'text');
+          text.setAttribute('x', n.x); text.setAttribute('y', n.y + 5); text.setAttribute('text-anchor', 'middle');
+          text.setAttribute('fill', textColor); text.setAttribute('font-family', 'JetBrains Mono, monospace');
+          text.setAttribute('font-weight', '700'); text.setAttribute('font-size', '15'); text.setAttribute('pointer-events', 'none');
+          text.textContent = n.id;
+
+          g.appendChild(circle);
+          g.appendChild(text);
+
+          if (n.id === startNodeId) {
+            const badge = document.createElementNS('http://www.w3.org/2000/svg', 'text');
+            badge.setAttribute('x', n.x); badge.setAttribute('y', n.y - NODE_RADIUS - 8);
+            badge.setAttribute('text-anchor', 'middle'); badge.setAttribute('fill', '#22D3EE');
+            badge.setAttribute('font-family', 'JetBrains Mono, monospace'); badge.setAttribute('font-size', '10');
+            badge.setAttribute('font-weight', '600'); badge.setAttribute('pointer-events', 'none');
+            badge.textContent = 'START';
+            g.appendChild(badge);
+          }
+
+          nodesLayer.appendChild(g);
+        });
+      }
+
+      function renderStatePanels() {
+        const step = steps[currentStepIdx] || { line: 0, queue: [], visitedOrder: [], explanation: '' };
+        stepCounter.textContent = `Step ${steps.length ? currentStepIdx + 1 : 0} / ${steps.length}`;
+        stepExplanation.textContent = step.explanation || '';
+
+        PSEUDOCODE.forEach((item) => {
+          const el = document.getElementById(`code-line-${item.line}`);
+          if (!el) return;
+          el.className = item.line === step.line
+            ? 'px-3 py-0.5 rounded-lg border-l-2 border-activecyan bg-cyan-500/15 text-cyan-200 font-semibold whitespace-pre'
+            : 'px-3 py-0.5 rounded-lg border-l-2 border-transparent text-slate-400 whitespace-pre';
+        });
+
+        queueContainer.innerHTML = '';
+        if (!step.queue || step.queue.length === 0) {
+          queueContainer.innerHTML = '<span class="text-xs font-mono text-slate-500 italic">Queue is empty</span>';
+        } else {
+          step.queue.forEach((id, idx) => {
+            const box = document.createElement('div');
+            box.className = `pill-enter px-3.5 py-2 rounded-xl font-mono font-bold text-sm border shrink-0 flex items-center gap-1.5 ${
+              idx === 0 ? 'bg-amber-500/25 border-amber-400 text-amber-200' : 'bg-amber-500/10 border-amber-500/40 text-amber-300'
+            }`;
+            box.innerHTML = `${id}${idx === 0 ? '<span class="text-[9px] uppercase font-semibold opacity-80">front</span>' : ''}`;
+            queueContainer.appendChild(box);
+          });
+        }
+
+        visitedContainer.innerHTML = '';
+        visitedCount.textContent = `${step.visitedOrder.length} node${step.visitedOrder.length === 1 ? '' : 's'}`;
+        if (!step.visitedOrder || step.visitedOrder.length === 0) {
+          visitedContainer.innerHTML = '<span class="text-xs font-mono text-slate-500 italic">No nodes visited yet</span>';
+        } else {
+          step.visitedOrder.forEach((id, idx) => {
+            const chip = document.createElement('div');
+            chip.className = 'pill-enter flex items-center gap-1.5';
+            chip.innerHTML = `<span class="px-3 py-1.5 rounded-lg font-mono font-bold text-xs bg-emerald-500/15 border border-emerald-500/40 text-emerald-300">${id}</span>${
+              idx < step.visitedOrder.length - 1 ? '<span class="text-slate-500 font-mono text-xs">→</span>' : ''
+            }`;
+            visitedContainer.appendChild(chip);
+          });
+        }
+
+        stepBackBtn.disabled = currentStepIdx <= 0;
+        stepForwardBtn.disabled = currentStepIdx >= steps.length - 1;
+      }
+
+      function renderAll() { renderGraph(); renderStatePanels(); renderBFSTree(); }
+      function clearPred() { awaitingPrediction = false; pendingNextStepIdx = null; expectedPredictNode = null; wrongFlashNode = null; correctFlashNode = null; predictBanner.classList.add('hidden'); }
+      function stopPlaying() { isPlaying = false; clearInterval(playTimer); playIcon.classList.remove('hidden'); pauseIcon.classList.add('hidden'); playPauseLabel.textContent = 'Play'; }
+      function advanceStep(fromAuto) {
+        if (awaitingPrediction || currentStepIdx >= steps.length - 1) { stopPlaying(); return; }
+        const nextIdx = currentStepIdx + 1, nextStep = steps[nextIdx];
+        if (predictMode && nextStep.predictTarget) {
+          stopPlaying(); awaitingPrediction = true; pendingNextStepIdx = nextIdx; expectedPredictNode = nextStep.predictTarget;
+          predictPromptText.textContent = nextStep.predictPrompt; predictResultBadge.classList.add('hidden'); predictBanner.classList.remove('hidden'); renderGraph(); return;
+        }
+        currentStepIdx = nextIdx; renderAll(); if (fromAuto && currentStepIdx >= steps.length - 1) stopPlaying();
+      }
+      function startPlaying() {
+        if (currentStepIdx >= steps.length - 1) { currentStepIdx = 0; clearPred(); renderAll(); }
+        isPlaying = true; playIcon.classList.add('hidden'); pauseIcon.classList.remove('hidden'); playPauseLabel.textContent = 'Pause';
+        playTimer = setInterval(() => advanceStep(true), SPEED_MS[speedSlider.value] || 800);
+      }
+
+      playPauseBtn.addEventListener('click', () => (isPlaying ? stopPlaying() : startPlaying()));
+      stepForwardBtn.addEventListener('click', () => { stopPlaying(); advanceStep(false); });
+      stepBackBtn.addEventListener('click', () => { stopPlaying(); clearPred(); if (currentStepIdx > 0) { currentStepIdx--; renderAll(); } });
+      resetBtn.addEventListener('click', () => { stopPlaying(); clearPred(); currentStepIdx = 0; renderAll(); });
+      speedSlider.addEventListener('input', () => { speedLabel.textContent = SPEED_TEXT[speedSlider.value]; });
+      predictToggle.addEventListener('change', (e) => { predictMode = e.target.checked; if (!predictMode) clearPred(); renderGraph(); });
+
+      svg.addEventListener('pointerdown', (e) => {
+        const pt = getSvgPoint(e), hit = findNearestNode(pt.x, pt.y, HIT_RADIUS);
+        if (awaitingPrediction && hit) {
+          if (hit.id === expectedPredictNode) {
+            correctFlashNode = hit.id; predictResultBadge.textContent = `Correct (${hit.id})`; predictResultBadge.classList.remove('hidden'); renderGraph();
+            const nextIdx = pendingNextStepIdx; setTimeout(() => { clearPred(); currentStepIdx = nextIdx; renderAll(); }, 550);
+          } else {
+            wrongFlashNode = hit.id; predictResultBadge.textContent = 'Try again'; predictResultBadge.classList.remove('hidden'); renderGraph();
+            setTimeout(() => { wrongFlashNode = null; renderGraph(); }, 600);
+          }
+          return;
+        }
+        if (placementMode) {
+          const raw = customVertexInput.value.trim().toUpperCase();
+          const id = raw && !nodes.some((n) => n.id === raw) ? raw : getNextVertexId();
+          customVertexInput.value = ''; nodes.push({ id, x: Math.round(pt.x), y: Math.round(pt.y) });
+          if (!startNodeId) startNodeId = id; placementMode = false; updateModeUI(); rebuildAndRender(); return;
+        }
+        if (edgeStyle === 'manual' && hit) { e.preventDefault(); isDrawingEdge = true; drawStartNodeId = hit.id; drawPoints = [{ x: hit.x, y: hit.y }, pt]; return; }
+        if (hit) { e.preventDefault(); draggingNodeId = hit.id; }
+      });
+      svg.addEventListener('pointermove', (e) => {
+        const pt = getSvgPoint(e);
+        if (isDrawingEdge && drawStartNodeId) { drawPoints.push(pt); previewEdgeLayer.innerHTML = `<path d="${buildSmoothPathFromPoints(drawPoints)}" fill="none" stroke="#06B6D4" stroke-width="3" stroke-dasharray="6 4" />`; }
+        else if (draggingNodeId) { const n = nodes.find((x) => x.id === draggingNodeId); if (n) { n.x = pt.x; n.y = pt.y; renderGraph(); } }
+      });
+      const finishPointer = (e) => {
+        if (isDrawingEdge && drawStartNodeId) {
+          const pt = getSvgPoint(e), target = findNearestNode(pt.x, pt.y, HIT_RADIUS);
+          if (target && target.id !== drawStartNodeId && !edges.some((ed) => edgeKey(ed.from, ed.to) === edgeKey(drawStartNodeId, target.id))) {
+            edges.push({ from: drawStartNodeId, to: target.id, type: 'manual', points: [...drawPoints, { x: target.x, y: target.y }] }); rebuildAndRender();
+          }
+          isDrawingEdge = false; drawStartNodeId = null; drawPoints = []; previewEdgeLayer.innerHTML = '';
+        }
+        draggingNodeId = null;
+      };
+      svg.addEventListener('pointerup', finishPointer); svg.addEventListener('pointercancel', finishPointer);
+      document.addEventListener('keydown', (e) => { if (e.key === 'Escape') exitInteractiveModes(); });
+
+      function rebuildAndRender() { stopPlaying(); clearPred(); syncDropdowns(); generateBFSSteps(); renderAll(); }
+      addVertexBtn.addEventListener('click', () => { placementMode = !placementMode; if (placementMode && edgeStyle === 'manual') edgeStyle = 'straight'; updateModeUI(); });
+      exitModeBtn.addEventListener('click', exitInteractiveModes);
+      document.querySelectorAll('.edge-style-btn').forEach((btn) => btn.addEventListener('click', () => { edgeStyle = btn.dataset.edgeStyle; placementMode = false; updateModeUI(); }));
+      document.getElementById('deleteVertexBtn').addEventListener('click', () => {
+        const id = deleteVertexSelect.value; if (!id) return;
+        nodes = nodes.filter((n) => n.id !== id); edges = edges.filter((e) => e.from !== id && e.to !== id);
+        if (startNodeId === id) startNodeId = nodes[0]?.id || ''; rebuildAndRender();
+      });
+      document.getElementById('addEdgeBtn').addEventListener('click', () => {
+        const from = edgeFromSelect.value, to = edgeToSelect.value;
+        if (!from || !to || from === to || edges.some((e) => edgeKey(e.from, e.to) === edgeKey(from, to))) return showFeedback('Invalid or duplicate edge', true);
+        edges.push({ from, to, type: edgeStyle === 'manual' ? 'curved' : edgeStyle }); rebuildAndRender();
+      });
+      document.getElementById('deleteEdgeBtn').addEventListener('click', () => {
+        const k = edgeKey(edgeFromSelect.value, edgeToSelect.value);
+        edges = edges.filter((e) => edgeKey(e.from, e.to) !== k); rebuildAndRender();
+      });
+      startNodeSelect.addEventListener('change', (e) => { startNodeId = e.target.value; rebuildAndRender(); });
+      directedToggle.addEventListener('change', (e) => { directed = e.target.checked; rebuildAndRender(); });
+      treeQueryFromSelect.addEventListener('change', renderBFSTree);
+      treeQueryToSelect.addEventListener('change', renderBFSTree);
+      function loadPreset(name) {
+        const p = PRESETS[name]; if (!p) return;
+        nodes = p.nodes.map((n) => ({ ...n })); edges = p.edges.map((e) => ({ ...e })); startNodeId = p.start;
+        document.querySelectorAll('.preset-btn').forEach((btn) => {
+          btn.className = btn.dataset.preset === name
+            ? 'preset-btn px-3 py-1.5 rounded-lg text-xs font-medium bg-cyan-500/20 text-cyan-300 border border-cyan-500/40'
+            : 'preset-btn px-3 py-1.5 rounded-lg text-xs font-medium text-slate-300 hover:bg-surface border border-transparent';
+        });
+        rebuildAndRender();
+      }
+      document.querySelectorAll('.preset-btn').forEach((btn) => btn.addEventListener('click', () => loadPreset(btn.dataset.preset)));
+
+      renderExercises();
+      renderCodeTab();
+      updateQuizSummary();
+      renderQuiz();
+      renderPseudocodeBase();
+      loadPreset('sample');
+      updateModeUI();
+      switchTab('theory');
+    })();
+  </script>
+</body>
+</html>
